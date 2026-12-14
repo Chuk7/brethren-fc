@@ -36,11 +36,18 @@ async function api(path, body) {
 }
 
 // ---------- helpers ----------
+const VIEWS = ['join', 'home', 'updates', 'me', 'guide'];
+let currentView = null;
+
 function show(view) {
-  for (const v of ['join', 'home', 'guide']) $(`#view-${v}`).classList.toggle('hidden', v !== view);
+  for (const v of VIEWS) $(`#view-${v}`).classList.toggle('hidden', v !== view);
   $('#loading').classList.add('hidden');
+  const joined = !!state?.me;
+  $('#nav').classList.toggle('hidden', !joined || view === 'join');
+  for (const b of $$('#nav button')) b.classList.toggle('active', b.dataset.view === view);
+  if (view !== currentView) window.scrollTo(0, 0);
+  currentView = view;
   if (view !== 'guide') lastView = view;
-  window.scrollTo(0, 0);
 }
 
 function toast(msg) {
@@ -57,7 +64,20 @@ function esc(s) {
 
 function prettyDate(iso) {
   const d = new Date(iso + 'T12:00:00Z');
-  return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
+function initials(name) {
+  const parts = String(name || '?').trim().split(/\s+/);
+  return ((parts[0]?.[0] || '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
+}
+
+// Stable colour per name, drawn from a small on-brand set.
+const AVATAR_BG = ['#c8102e', '#121318', '#3a3d47', '#8a0b20', '#5b5f6b', '#a3263b'];
+function avatarColor(name) {
+  let h = 0;
+  for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return AVATAR_BG[h % AVATAR_BG.length];
 }
 
 function ago(iso) {
@@ -79,47 +99,89 @@ function b64ToBytes(b64) {
 function render() {
   const s = state;
   if (!s.me) { show('join'); return; }
-  show('home');
+  if (!currentView || currentView === 'join') show('home');
+  else if (currentView !== 'guide') show(currentView);
   const g = s.game;
-  $('#hello').textContent = `Hi ${s.me.name.split(' ')[0]} 👋 Next game`;
+  const first = s.me.name.split(' ')[0];
+
+  // hero
+  $('#hello').textContent = `Hi ${first} · Next match`;
   $('#game-date').textContent = prettyDate(g.date);
-  $('#game-meta').textContent = [g.kickoffLabel, g.venue].filter(Boolean).join(' · ');
+  const meta = $('#game-meta');
+  meta.textContent = [g.kickoffLabel, g.venue].filter(Boolean).join(' · ');
+  if (g.mapLink) {
+    const a = document.createElement('a');
+    a.href = g.mapLink; a.target = '_blank'; a.rel = 'noopener';
+    a.innerHTML = '<svg width="14" height="14" aria-hidden="true"><use href="#i-pin"/></svg>Directions';
+    meta.append(a);
+  }
   const pill = $('#game-status');
   pill.className = `status-pill status-${g.status}`;
-  pill.textContent = { open: 'Voting open', confirmed: 'Game on ✅', cancelled: 'Cancelled ❌' }[g.status];
-  $('#game-note').textContent = g.note || '';
-  $('#map-link').classList.toggle('hidden', !g.mapLink);
-  if (g.mapLink) $('#map-link').href = g.mapLink;
-  const pay = s.payment;
-  const payBox = $('#pay-box');
-  payBox.classList.toggle('hidden', !pay || s.me.vote === 'out');
-  if (pay) {
-    payBox.classList.toggle('good', pay.paid);
-    payBox.innerHTML = pay.paid
-      ? '<b>✓ Your payment is recorded.</b> Thank you!'
-      : `<b>Match fee${pay.fee ? ': ₦' + pay.fee.toLocaleString('en-NG') : ''}</b><div>Please pay into <b>${esc(pay.details)}</b></div><button class="link" id="copy-acct">Copy account number</button>`;
+  pill.textContent = { open: 'Voting open', confirmed: 'Match on', cancelled: 'Cancelled' }[g.status];
+
+  // headcount
+  const c = s.counts;
+  $('#n-in').textContent = c.in;
+  $('#n-maybe').textContent = c.maybe;
+  $('#n-out').textContent = c.out;
+  $('#n-in-guests').textContent = c.guestsIn ? `+${c.guestsIn}` : '';
+  const min = g.minPlayers || 12;
+  const pct = Math.min(c.in / min, 1);
+  $('#meter-fill').style.width = `${Math.max(pct * 100, c.in ? 4 : 0)}%`;
+  $('#meter-fill').classList.toggle('full', c.in >= min);
+  $('#meter-text').textContent = c.in >= min ? 'Enough players to play' : `${min - c.in} more needed`;
+  $('#meter-min').textContent = `${c.in} / ${min}`;
+
+  // vote
+  const cancelled = g.status === 'cancelled';
+  $('#vote-area').classList.toggle('hidden', cancelled);
+  $('#cancelled-card').classList.toggle('hidden', !cancelled);
+  if (cancelled) $('#cancel-note').textContent = g.note || "The admins have cancelled this week's match. See you next week.";
+  $('#vote-prompt').textContent = s.me.vote ? 'Your answer' : 'Are you playing?';
+  $('#game-note').textContent = cancelled ? '' : (g.note || (s.me.vote ? 'You can change it any time before kick-off.' : ''));
+  for (const b of $$('.vote-btns button')) {
+    const on = b.dataset.choice === s.me.vote;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on);
   }
-  $('#n-in').textContent = s.counts.in;
-  $('#n-maybe').textContent = s.counts.maybe;
-  $('#n-out').textContent = s.counts.out;
-  $('#vote-area').classList.toggle('hidden', g.status === 'cancelled');
-  $('#vote-prompt').textContent = s.me.vote ? 'Your answer (tap to change):' : 'Are you playing?';
-  for (const b of $$('.vote-btns button')) b.classList.toggle('active', b.dataset.choice === s.me.vote);
   $('#guests-row').classList.toggle('hidden', !['in', 'maybe'].includes(s.me.vote));
   $('#guests-n').textContent = s.me.guests || 0;
   $('#guests-minus').disabled = !s.me.guests;
   $('#guests-plus').disabled = (s.me.guests || 0) >= 5;
-  $('#n-in-guests').textContent = s.counts.guestsIn ? `incl. ${s.counts.guestsIn} guest${s.counts.guestsIn > 1 ? 's' : ''}` : '';
 
-  const list = (arr) => arr.map((p) => esc(p.name) + (p.guest ? '<span class="tag">guest</span>' : '') + (p.plus ? ` <b>+${p.plus}</b>` : '')).join(', ');
-  const parts = [];
-  if (s.names?.in.length) parts.push(`<b>In:</b> ${list(s.names.in)}`);
-  if (s.names?.maybe.length) parts.push(`<b>Maybe:</b> ${list(s.names.maybe)}`);
-  $('#names').innerHTML = parts.join('<br>');
+  // payment
+  const pay = s.payment;
+  const payBox = $('#pay-box');
+  const showPay = !!pay && s.me.vote !== 'out' && !cancelled;
+  payBox.className = 'paycard' + (pay?.paid ? ' done' : '') + (showPay ? '' : ' hidden');
+  if (pay) {
+    payBox.innerHTML = pay.paid
+      ? '<div class="eyebrow">Match fee</div><div class="amt">Paid</div><div class="acct">Your payment is recorded. Thank you!</div>'
+      : `<div class="eyebrow">Match fee</div><div class="amt">${pay.fee ? '₦' + Number(pay.fee).toLocaleString('en-NG') : 'Pay now'}</div>`
+        + `<div class="acct">${esc(pay.details)}</div>`
+        + '<button id="copy-acct"><svg width="18" height="18" aria-hidden="true"><use href="#i-copy"/></svg>Copy account number</button>';
+  }
 
+  // squad
+  const rows = [];
+  const item = (p, kind) => `<li><span class="avatar" style="background:${avatarColor(p.name)}">${esc(initials(p.name))}</span>`
+    + `<span class="nm">${esc(p.name)}${p.guest ? '<span class="tag">guest</span>' : ''}</span>`
+    + (p.plus ? `<span class="plus">+${p.plus}</span>` : '')
+    + `<span class="chip ${kind}">${kind === 'in' ? 'In' : 'Maybe'}</span></li>`;
+  for (const p of s.names?.in || []) rows.push(item(p, 'in'));
+  for (const p of s.names?.maybe || []) rows.push(item(p, 'maybe'));
+  $('#names').innerHTML = rows.length ? rows.join('') : '<li class="muted">No one yet. Be the first!</li>';
+  const total = c.in + (c.guestsIn || 0);
+  $('#squad-count').textContent = c.in ? `${total} playing${c.maybe ? `, ${c.maybe} maybe` : ''}` : '';
+
+  // updates
   $('#announcements').innerHTML = s.announcements.length
-    ? s.announcements.map((a) => `<div class="announce"><b>${esc(a.title)}</b>${esc(a.body)}<br><time>${ago(a.created_at)}</time></div>`).join('')
-    : 'Nothing yet.';
+    ? s.announcements.map((a) => `<div class="announce"><b>${esc(a.title)}</b>${esc(a.body)}<time>${ago(a.created_at)}</time></div>`).join('')
+    : 'No announcements yet.';
+
+  // me
+  $('#me-name').textContent = s.me.name;
+  $('#me-kind').textContent = s.me.kind === 'guest' ? 'Guest' : 'Member';
 
   renderPush();
 }
@@ -153,7 +215,7 @@ async function renderPush() {
   const sub = await currentSubscription().catch(() => null);
   if (perm === 'granted' && sub) {
     banner.classList.add('hidden');
-    status.innerHTML = '<span class="ok">✓ Notifications are on for this device.</span>';
+    status.textContent = 'On for this device.';
     testBtn.disabled = false;
     return;
   }
@@ -162,7 +224,7 @@ async function renderPush() {
     banner.innerHTML = '<b>Notifications are blocked.</b><div class="muted">Turn them on in your phone settings for this app/site, then come back.</div>';
     status.textContent = 'Blocked in phone settings.';
   } else {
-    banner.innerHTML = '<b>Get game updates on your phone</b><div class="muted">Confirmations, cancellations and vote reminders.</div><button class="gold" id="enable-push" style="margin-top:10px">Turn on notifications</button>';
+    banner.innerHTML = '<b>Get game updates on your phone</b><div class="muted">Confirmations, cancellations and vote reminders.</div><button id="enable-push">Turn on notifications</button>';
     status.textContent = 'Off on this device.';
   }
   banner.classList.remove('hidden');
@@ -178,6 +240,7 @@ async function load() {
     if (!$('#view-guide').classList.contains('hidden')) return;
     render();
   } catch (err) {
+    $('#loading').classList.remove('hidden');
     $('#loading').textContent = `Couldn't load: ${err.message}`;
   }
 }
@@ -235,7 +298,8 @@ function selectTab(tab) {
 document.addEventListener('click', (e) => {
   const t = e.target.closest('button');
   if (!t) return;
-  if (t.matches('[data-open-guide]')) openGuide();
+  if (t.matches('#nav button')) show(t.dataset.view);
+  else if (t.matches('[data-open-guide]')) openGuide();
   else if (t.id === 'enable-push') enablePush();
   else if (t.id === 'copy-acct') {
     const num = (state.payment?.details.match(/\d{10}/) || [state.payment?.details])[0];
@@ -246,7 +310,7 @@ document.addEventListener('click', (e) => {
     vote(state.me.vote, (state.me.guests || 0) + (t.id === 'guests-plus' ? 1 : -1));
   }
   else if (t.matches('[data-tab]')) selectTab(t.dataset.tab);
-  else if (t.id === 'guide-back') { if (state) state.me ? render() : show('join'); else show(lastView); }
+  else if (t.id === 'guide-back') { if (state?.me) { show(lastView === 'join' ? 'home' : lastView); render(); } else show('join'); }
 });
 
 $$('input[name=kind]').forEach((r) => r.addEventListener('change', () => {
@@ -318,6 +382,7 @@ $('#switch-user').addEventListener('click', () => {
   if (!confirm('Sign out on this device?')) return;
   localStorage.removeItem(TOKEN_KEY);
   token = null;
+  currentView = null;
   load();
 });
 

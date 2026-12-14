@@ -86,6 +86,7 @@ async function refresh() {
   data = await api('/api/admin/overview');
   $('#login').classList.add('hidden');
   $('#panel').classList.remove('hidden');
+  $('#bnav').classList.remove('hidden');
   $('#logout').classList.remove('hidden');
   $('#who').textContent = data.who.role === 'owner' ? 'Owner' : `${data.who.name} · ${data.who.role}`;
   for (const b of $$('#tabs button')) b.classList.toggle('hidden', !b.dataset.roles.split(' ').includes(data.who.role));
@@ -94,13 +95,32 @@ async function refresh() {
   render();
 }
 
+const MORE_TABS = ['history', 'announce', 'activity', 'settings'];
+
+// On phones, tables with class "stack" become labelled cards: copy each
+// column heading onto its cells so CSS can show it.
+function labelStackTables(root = document) {
+  for (const t of root.querySelectorAll('table.stack')) {
+    const head = t.querySelector('tr');
+    if (!head) continue;
+    const labels = [...head.children].map((c) => c.textContent.trim());
+    for (const tr of [...t.querySelectorAll('tr')].slice(1)) {
+      [...tr.children].forEach((td, i) => { if (i > 0 && labels[i]) td.dataset.l = labels[i]; });
+    }
+  }
+}
+new MutationObserver(() => labelStackTables()).observe(document.body, { childList: true, subtree: true });
+
 function selectTab(t) {
+  window.scrollTo(0, 0);
   tab = t;
   render();
 }
 
 function render() {
-  for (const b of $$('#tabs button')) b.classList.toggle('active', b.dataset.tab === tab);
+  for (const b of $$('#tabs button, #bnav button[data-tab]')) b.classList.toggle('active', b.dataset.tab === tab);
+  $('#more-btn').classList.toggle('active', MORE_TABS.includes(tab));
+  $('#more-modal').classList.add('hidden');
   for (const p of $$('[data-pane]')) p.classList.toggle('hidden', p.dataset.pane !== tab);
   if (tab === 'dash') loadDashboard();
   if (tab === 'activity') loadActivity();
@@ -323,7 +343,7 @@ function tile(value, label) {
 function renderDashboard() {
   const d = dash;
   const g = d.game;
-  $('#d-date').textContent = `${new Date(g.date + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })} · ${g.kickoffLabel}${g.venue ? ' · ' + g.venue : ''}`;
+  $('#d-date').innerHTML = `${new Date(g.date + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}<div class="game-meta">${esc([g.kickoffLabel, g.venue].filter(Boolean).join(' · '))}</div>`;
   const pill = $('#d-status');
   pill.className = `status-pill status-${g.status}`;
   pill.textContent = { open: 'Voting open', confirmed: 'Confirmed', cancelled: 'Cancelled' }[g.status];
@@ -656,7 +676,9 @@ document.addEventListener('click', async (e) => {
   const t = e.target.closest('button');
   if (!t) return;
   try {
-    if (t.dataset.tab) selectTab(t.dataset.tab);
+    if (t.id === 'more-btn') $('#more-modal').classList.remove('hidden');
+    else if (t.id === 'more-close') $('#more-modal').classList.add('hidden');
+    else if (t.dataset.tab) selectTab(t.dataset.tab);
     else if (t.dataset.pay) {
       const on = !t.classList.contains('on');
       t.classList.toggle('on', on);

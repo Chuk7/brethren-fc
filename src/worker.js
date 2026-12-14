@@ -408,8 +408,9 @@ async function apiState(request, env) {
     pushDevices = c?.n || 0;
     await env.DB.prepare('UPDATE players SET last_seen = ? WHERE id = ?').bind(nowIso(), me.id).run();
   }
+  const minPlayers = Number((await getSettings(env)).min_players) || 12;
   return json({
-    game: { ...game, kickoffLabel: prettyTime(game.kickoff) },
+    game: { ...game, kickoffLabel: prettyTime(game.kickoff), minPlayers },
     counts,
     names: me ? names : null, // only signed-up players see who's coming
     me: me ? { name: me.name, kind: me.kind, vote: myVote, guests: myGuests, pushDevices } : null,

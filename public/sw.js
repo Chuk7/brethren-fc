@@ -1,7 +1,8 @@
 // Brethren FC service worker: shows push notifications and keeps a
 // small offline copy of the app shell.
-const CACHE = 'bfc-v2';
-const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/icons/icon-192.png', '/icons/logo.png'];
+const CACHE = 'bfc-v3';
+const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/icons/icon-192.png', '/icons/logo.png',
+  '/fonts/inter-latin-wght-normal.woff2', '/fonts/barlow-condensed-latin-700-normal.woff2', '/fonts/barlow-condensed-latin-800-normal.woff2'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

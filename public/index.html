@@ -5,39 +5,48 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Brethren FC</title>
   <meta name="description" content="Brethren Football Club, Abuja: confirm your availability for the Sunday match and get club updates.">
-  <meta name="theme-color" content="#15171c">
+  <meta name="theme-color" content="#121318">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/favicon-64.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Brethren FC">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="preload" href="/fonts/barlow-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header class="top">
-    <img src="/icons/logo.png" alt="Brethren FC crest">
-    <div>
-      <h1>Brethren FC</h1>
-      <div class="sub">Brethren Football Club · Abuja</div>
-    </div>
-    <div class="spacer"></div>
-  </header>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-maybe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.4-1.5 1.2-1.5 2.2v.6"/><circle cx="12" cy="18.2" r=".6" fill="currentColor"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-ball" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5l3.8 2.8-1.4 4.5H9.6l-1.4-4.5z"/><path d="M12 3v4.5M15.8 10.3l4.6-1.6M14.4 14.8l2.8 3.9M9.6 14.8l-2.8 3.9M8.2 10.3L3.6 8.7"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14M10 16l-4-4 4-4M6 12h10"/></symbol>
+  </svg>
 
   <main>
-    <!-- iPhone in Safari: install first, because the home-screen app is where notifications work -->
-    <div id="ios-install-banner" class="banner hidden">
-      <b>On iPhone? Add the app to your Home Screen first.</b>
-      <div class="muted">Notifications only work from the Home Screen app. It takes 20 seconds.</div>
-      <button class="link" data-open-guide>Show me how</button>
-    </div>
-
     <!-- JOIN -->
     <section id="view-join" class="hidden">
-      <div class="card">
-        <h2>Join Brethren Football Club</h2>
+      <div class="hero join-hero">
+        <img src="/icons/logo.png" alt="Brethren Football Club crest">
+        <h1>Brethren Football Club</h1>
+        <p>Abuja · Sunday matches</p>
+      </div>
+      <div class="card lift">
+        <h2>Join the squad</h2>
         <p class="muted">Tell us who you are once. After that, saying you're in for Sunday is one tap.</p>
+        <div id="ios-install-banner" class="banner hidden" style="margin:12px 0 4px">
+          <b>On iPhone? Add the app to your Home Screen first.</b>
+          <div class="muted small">Notifications only work from the Home Screen app.</div>
+          <button class="link" data-open-guide>Show me how</button>
+        </div>
         <form id="join-form" autocomplete="on">
           <label for="j-name">Your name</label>
           <input id="j-name" name="name" type="text" autocomplete="name" placeholder="e.g. Emeka Obi" required maxlength="40">
@@ -46,7 +55,7 @@
           <label>I am a</label>
           <div class="seg">
             <label><input type="radio" name="kind" value="member" checked><span>Club member</span></label>
-            <label><input type="radio" name="kind" value="guest"><span>Guest / plus-one</span></label>
+            <label><input type="radio" name="kind" value="guest"><span>Guest</span></label>
           </div>
           <div id="invited-wrap" class="hidden">
             <label for="j-invited">Who invited you? <span class="muted">(optional)</span></label>
@@ -65,75 +74,90 @@
           <button type="button" class="link" id="code-back">Wrong number? Go back</button>
         </form>
       </div>
-      <div class="card">
-        <h2>Get notifications</h2>
-        <p class="muted">We'll tell you when the game is confirmed or cancelled, and remind you to vote.</p>
-        <button class="secondary" data-open-guide>How to set up on iPhone or Android</button>
-      </div>
+      <button class="secondary" data-open-guide><svg><use href="#i-phone"/></svg>How to install the app and get notifications</button>
     </section>
 
-    <!-- HOME -->
+    <!-- MATCH (home) -->
     <section id="view-home" class="hidden">
+      <div class="hero">
+        <div class="eyebrow" id="hello"></div>
+        <div class="when" id="game-date"></div>
+        <div class="where" id="game-meta"></div>
+        <div style="margin-top:10px"><span class="status-pill" id="game-status"></span></div>
+        <div class="score">
+          <div class="s-in"><b id="n-in">0</b><span>In <span id="n-in-guests"></span></span></div>
+          <div class="s-maybe"><b id="n-maybe">0</b><span>Maybe</span></div>
+          <div class="s-out"><b id="n-out">0</b><span>Out</span></div>
+        </div>
+        <div class="meter"><div class="track"><div class="fill" id="meter-fill"></div></div>
+          <div class="label"><span id="meter-text"></span><span id="meter-min"></span></div></div>
+      </div>
+
+      <div class="card lift" id="vote-area">
+        <h2 id="vote-prompt">Are you playing?</h2>
+        <div class="muted small" id="game-note"></div>
+        <div class="vote-btns">
+          <button data-choice="in"><svg><use href="#i-check"/></svg>In</button>
+          <button data-choice="maybe"><svg><use href="#i-maybe"/></svg>Maybe</button>
+          <button data-choice="out"><svg><use href="#i-x"/></svg>Out</button>
+        </div>
+        <div id="guests-row" class="row hidden" style="align-items:center;margin-top:14px">
+          <div><b>Bringing guests?</b><div class="muted small">Plus-ones who aren't on the app</div></div>
+          <div class="stepper" style="flex:0 0 auto">
+            <button id="guests-minus" aria-label="Fewer guests">−</button>
+            <b id="guests-n">0</b>
+            <button id="guests-plus" aria-label="More guests">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="card lift hidden" id="cancelled-card">
+        <h2>No match this Sunday</h2>
+        <p class="muted" id="cancel-note">The admins have cancelled this week's match. See you next week.</p>
+      </div>
+
       <div id="push-banner" class="banner hidden"></div>
+      <div id="pay-box" class="hidden"></div>
 
-      <div class="card" id="game-card">
-        <div class="muted" id="hello"></div>
-        <div class="game-date" id="game-date"></div>
-        <div class="muted" id="game-meta"></div>
-        <a id="map-link" class="hidden" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px;color:var(--green);font-weight:700;text-decoration:none">📍 Directions to the pitch</a>
-        <div style="margin-top:8px"><span class="status-pill" id="game-status"></span></div>
-        <div class="muted" id="game-note" style="margin-top:8px"></div>
-        <div id="pay-box" class="banner hidden" style="margin:12px 0 0"></div>
-        <div class="counts">
-          <div class="c-in"><b id="n-in">0</b>In<div class="small muted" id="n-in-guests"></div></div>
-          <div class="c-maybe"><b id="n-maybe">0</b>Maybe</div>
-          <div class="c-out"><b id="n-out">0</b>Out</div>
-        </div>
-        <div id="vote-area">
-          <div class="muted" id="vote-prompt" style="margin-top:14px">Are you playing?</div>
-          <div class="vote-btns">
-            <button data-choice="in">In 👍</button>
-            <button data-choice="maybe">Maybe 🤔</button>
-            <button data-choice="out">Out 👎</button>
-          </div>
-          <div id="guests-row" class="row hidden" style="align-items:center;margin-top:12px">
-            <div><b>Bringing guests?</b><div class="muted small">Plus-ones who aren't on the app</div></div>
-            <div class="row" style="flex:0 0 auto;align-items:center;gap:6px">
-              <button class="secondary" id="guests-minus" style="width:44px" aria-label="Fewer guests">−</button>
-              <b id="guests-n" style="min-width:24px;text-align:center;font-size:1.2rem">0</b>
-              <button class="secondary" id="guests-plus" style="width:44px" aria-label="More guests">+</button>
-            </div>
-          </div>
-        </div>
-        <div class="names" id="names"></div>
-      </div>
+      <div class="section-title"><h2>Who's coming</h2><span class="muted small" id="squad-count"></span></div>
+      <div class="card" style="padding-top:8px;padding-bottom:8px"><ul class="squad" id="names"></ul></div>
+    </section>
 
-      <div class="card" id="announce-card">
-        <h2>Announcements</h2>
-        <div id="announcements" class="muted">Nothing yet.</div>
-      </div>
+    <!-- UPDATES -->
+    <section id="view-updates" class="hidden">
+      <div class="section-title" style="margin-top:20px"><h2>Club updates</h2></div>
+      <div class="card"><div id="announcements" class="muted">Nothing yet.</div></div>
+    </section>
 
+    <!-- ME -->
+    <section id="view-me" class="hidden">
+      <div class="section-title" style="margin-top:20px"><h2 id="me-name">You</h2><span class="chip" id="me-kind"></span></div>
       <div class="card">
-        <h2>Notifications</h2>
-        <div id="push-status" class="muted"></div>
-        <div class="row" style="margin-top:10px">
-          <button class="secondary" data-open-guide>Setup guide</button>
+        <div class="list-row"><svg><use href="#i-bell"/></svg><div class="grow"><b>Notifications</b><div id="push-status" class="muted small"></div></div></div>
+        <div class="row" style="margin-top:6px">
           <button class="secondary" id="test-push">Send me a test</button>
+          <button class="secondary" data-open-guide>Setup guide</button>
         </div>
       </div>
-      <p class="muted small" style="text-align:center">Not you? <button class="link" id="switch-user">Sign out on this device</button></p>
+      <div class="card">
+        <button class="list-row ghost" id="switch-user" style="width:100%;justify-content:flex-start;padding:4px 0;color:var(--text)"><svg><use href="#i-out"/></svg>Sign out on this device</button>
+      </div>
+      <footer class="club">
+        <img src="/icons/logo.png" alt="" style="width:44px;opacity:.9"><br>
+        Brethren Football Club · Abuja<br>
+        <a href="https://www.instagram.com/brethrenfc_23/" target="_blank" rel="noopener">Instagram</a> ·
+        <a href="https://x.com/brethrenfc_23" target="_blank" rel="noopener">X</a> · @brethrenfc_23
+      </footer>
     </section>
 
     <!-- GUIDE -->
     <section id="view-guide" class="hidden">
+      <div class="section-title" style="margin-top:20px"><h2>Install the app</h2></div>
       <div class="card">
-        <h2>Set up notifications</h2>
-        <p class="muted">Pick your phone. Follow the steps once and you'll get game updates straight to your lock screen.</p>
+        <p class="muted" style="margin-top:0">Pick your phone. Follow the steps once and match updates arrive on your lock screen.</p>
         <div class="tabs">
           <button data-tab="ios">iPhone</button>
           <button data-tab="android">Android</button>
         </div>
-
         <div data-pane="ios">
           <p class="muted small">Needs iOS 16.4 or newer. Use <b>Safari</b> (not WhatsApp's built-in browser: if you opened the link from WhatsApp, tap ••• and choose <i>Open in Safari</i>).</p>
           <ol class="steps">
@@ -205,14 +229,14 @@
       </div>
     </section>
 
-    <div id="loading" class="muted" style="text-align:center;padding:40px">Loading…</div>
-
-    <footer class="muted small" style="text-align:center;margin-top:24px">
-      Follow the club:
-      <a href="https://www.instagram.com/brethrenfc_23/" target="_blank" rel="noopener">Instagram @brethrenfc_23</a> ·
-      <a href="https://x.com/brethrenfc_23" target="_blank" rel="noopener">X @brethrenfc_23</a>
-    </footer>
+    <div id="loading" class="muted" style="text-align:center;padding:80px 0"><img src="/icons/logo.png" alt="" style="width:64px;opacity:.85"><br>Loading…</div>
   </main>
+
+  <nav class="bottom hidden" id="nav" aria-label="Main">
+    <button data-view="home" class="active"><svg><use href="#i-ball"/></svg>Match</button>
+    <button data-view="updates"><svg><use href="#i-bell"/></svg>Updates</button>
+    <button data-view="me"><svg><use href="#i-user"/></svg>Me</button>
+  </nav>
 
   <script src="/app.js" type="module"></script>
 </body>
