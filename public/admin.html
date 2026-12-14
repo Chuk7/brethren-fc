@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Brethren FC · Admin</title>
+  <meta name="theme-color" content="#15171c">
+  <meta name="robots" content="noindex">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon-64.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <img src="/icons/logo.png" alt="Brethren FC crest">
+    <div>
+      <h1>Brethren FC Admin</h1>
+      <div class="sub" id="who">Club admins only</div>
+    </div>
+    <div class="spacer"></div>
+    <button class="link hidden" id="logout" style="color:#fff">Lock</button>
+  </header>
+
+  <main>
+    <section id="login" class="card">
+      <h2>Enter admin PIN</h2>
+      <form id="login-form">
+        <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN" required>
+        <div class="error" id="login-error"></div>
+        <button type="submit">Unlock</button>
+      </form>
+      <p class="muted small"><a href="/">← Back to the player app</a></p>
+    </section>
+
+    <section id="panel" class="hidden">
+      <nav class="admin-tabs" id="tabs">
+        <button data-tab="game" data-roles="owner admin">Game</button>
+        <button data-tab="players" data-roles="owner admin accountant">Players</button>
+        <button data-tab="payments" data-roles="owner admin accountant">Match day</button>
+        <button data-tab="history" data-roles="owner admin accountant">History</button>
+        <button data-tab="announce" data-roles="owner admin">Announce</button>
+        <button data-tab="settings" data-roles="owner admin">Settings</button>
+      </nav>
+
+      <!-- GAME -->
+      <div data-pane="game">
+        <div class="card">
+          <div class="muted">Next game</div>
+          <div class="game-date" id="g-date"></div>
+          <div><span class="status-pill" id="g-status"></span></div>
+          <div class="counts">
+            <div class="c-in"><b id="g-in">0</b>In</div>
+            <div class="c-maybe"><b id="g-maybe">0</b>Maybe</div>
+            <div class="c-out"><b id="g-out">0</b>Out</div>
+          </div>
+          <div class="muted small" id="g-notvoted"></div>
+        </div>
+
+        <div class="card">
+          <h2>Money estimate</h2>
+          <div id="money"></div>
+        </div>
+
+        <div class="card">
+          <h2>Confirm or cancel</h2>
+          <div class="grid2">
+            <div><label for="g-kickoff">Kick-off</label><input id="g-kickoff" type="time"></div>
+            <div><label for="g-venue">Venue</label><input id="g-venue" type="text" maxlength="80"></div>
+          </div>
+          <label for="g-note">Extra note <span class="muted">(optional, added to the message)</span></label>
+          <input id="g-note" type="text" maxlength="200" placeholder="e.g. Bring both bibs">
+          <label for="g-audience">Send push to</label>
+          <select id="g-audience">
+            <option value="all">Everyone signed up</option>
+            <option value="in_maybe">Only In + Maybe</option>
+            <option value="in">Only In</option>
+          </select>
+          <p class="muted small" id="g-paynote"></p>
+          <div class="row" style="margin-top:12px">
+            <button class="gold" id="g-confirm">✅ Confirm game</button>
+            <button class="danger" id="g-cancel">❌ Cancel game</button>
+          </div>
+          <button class="secondary" id="g-whatsapp" style="margin-top:10px">Share on WhatsApp</button>
+          <p class="muted small">Opens WhatsApp with the game status, headcount and app link ready to send, for people without notifications.</p>
+          <button class="link" id="g-reopen">Reset to “voting open” (no push)</button>
+          <button class="link" id="g-save">Save time/venue only (no push)</button>
+        </div>
+      </div>
+
+      <!-- PLAYERS -->
+      <div data-pane="players" class="hidden">
+        <div class="card">
+          <h2>Players <span class="muted" id="p-count"></span></h2>
+          <p class="muted small">🔔 = notifications on · ✔︎ = phone verified. You can record a vote for someone who replied on WhatsApp.</p>
+          <div style="overflow-x:auto"><table id="p-table"></table></div>
+        </div>
+        <div class="card">
+          <h2>Not getting notifications</h2>
+          <p class="muted small">These players haven't turned on notifications. Send them the link on WhatsApp.</p>
+          <div id="p-nopush" class="muted"></div>
+          <button class="secondary" id="copy-whatsapp" style="margin-top:10px">Share vote reminder on WhatsApp</button>
+        </div>
+      </div>
+
+      <!-- PAYMENTS -->
+      <div data-pane="payments" class="hidden">
+        <div class="card">
+          <h2>Match day: who played and paid</h2>
+          <p class="muted small">After the game, tick who actually showed up. Anyone can be ticked, including walk-ins who didn't vote. Marking someone as paid also marks them as played. People who voted In but aren't ticked count as no-shows in History.</p>
+          <label for="pay-date">Game</label>
+          <select id="pay-date"></select>
+          <div class="counts">
+            <div><b id="pay-played">0</b>Played</div>
+            <div><b id="pay-count">0</b>Paid</div>
+            <div><b id="pay-total" style="font-size:1.3rem">₦0</b>Collected</div>
+          </div>
+          <div class="muted small" id="pay-expected"></div>
+          <div style="overflow-x:auto"><table id="pay-table"></table></div>
+        </div>
+      </div>
+
+      <!-- HISTORY -->
+      <div data-pane="history" class="hidden">
+        <div class="card">
+          <h2>Player attendance</h2>
+          <p class="muted small">Played = ticked on match day (actual attendance). No-shows = voted In but not ticked, counted only for games where attendance was taken.</p>
+          <div style="overflow-x:auto"><table id="h-players"></table></div>
+        </div>
+        <div class="card">
+          <h2>Past games</h2>
+          <div style="overflow-x:auto"><table id="h-games"></table></div>
+        </div>
+      </div>
+
+      <!-- ANNOUNCE -->
+      <div data-pane="announce" class="hidden">
+        <div class="card">
+          <h2>Send an announcement</h2>
+          <label for="a-title">Title</label>
+          <input id="a-title" type="text" maxlength="60" placeholder="Brethren FC">
+          <label for="a-body">Message</label>
+          <textarea id="a-body" maxlength="300" placeholder="e.g. AGM next Sunday after the game."></textarea>
+          <label for="a-audience">Send to</label>
+          <select id="a-audience">
+            <option value="all">Everyone signed up</option>
+            <option value="in_maybe">In + Maybe for this Sunday</option>
+            <option value="in">In for this Sunday</option>
+            <option value="not_voted">Haven't voted yet</option>
+          </select>
+          <button id="a-send" style="margin-top:12px">Send push</button>
+        </div>
+        <div class="card">
+          <h2>Sent</h2>
+          <div id="a-history" class="muted"></div>
+        </div>
+      </div>
+
+      <!-- SETTINGS -->
+      <div data-pane="settings" class="hidden">
+        <div class="card">
+          <h2>Game defaults</h2>
+          <div class="grid2">
+            <div><label for="s-kickoff">Usual kick-off</label><input id="s-kickoff" type="time"></div>
+            <div><label for="s-venue">Usual venue</label><input id="s-venue" type="text" maxlength="80"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Money</h2>
+          <div class="grid2">
+            <div><label for="s-fee">Match fee (₦ per player)</label><input id="s-fee" type="number" min="0" step="500"></div>
+            <div><label for="s-pitch">Pitch price (₦ per hour)</label><input id="s-pitch" type="number" min="0" step="1000"></div>
+          </div>
+          <label for="s-pay">Account for payments</label>
+          <input id="s-pay" type="text" maxlength="120" placeholder="e.g. GTBank 0123456789 Brethren FC">
+          <p class="muted small">Added to the “game confirmed” message and shown in the app.</p>
+        </div>
+        <div class="card">
+          <h2>Pitch location</h2>
+          <label for="s-map">Google Maps link</label>
+          <input id="s-map" type="url" maxlength="300" placeholder="https://maps.app.goo.gl/…">
+          <p class="muted small">Shown as “Directions to the pitch” in the app. In Google Maps, find the pitch, tap Share, Copy link.</p>
+        </div>
+        <div class="card">
+          <h2>Automatic reminders</h2>
+          <label class="row" style="align-items:center;font-weight:600"><span>Reminders on</span><input id="s-reminders" type="checkbox" style="flex:0;width:22px;height:22px"></label>
+          <p class="muted small">Sent only to people who haven't voted yet. Times are Abuja time.</p>
+          <div class="grid2">
+            <div><label>First reminder</label><select id="s-r1-day"></select></div>
+            <div><label>&nbsp;</label><select id="s-r1-hour"></select></div>
+            <div><label>Second reminder</label><select id="s-r2-day"></select></div>
+            <div><label>&nbsp;</label><select id="s-r2-hour"></select></div>
+          </div>
+          <label>Final check on Sunday</label>
+          <select id="s-final-hour"></select>
+          <label class="row" style="align-items:center;font-weight:600;margin-top:14px"><span>Auto-confirm if enough players</span><input id="s-auto" type="checkbox" style="flex:0;width:22px;height:22px"></label>
+          <label for="s-min">Minimum players to play</label>
+          <input id="s-min" type="number" min="2" max="40">
+          <p class="muted small">At the final check: if the game is still undecided and at least this many are In, it's confirmed and everyone not Out gets the message. Otherwise players who haven't said Out get a “we need X more” push and admin phones get an alert to decide.</p>
+        </div>
+        <button id="s-save">Save settings</button>
+
+        <div class="card" style="margin-top:14px">
+          <h2>Admin alerts on this phone</h2>
+          <p class="muted small">Get a push at the final check if the game still needs a decision, and when someone drops out.</p>
+          <label class="row" style="align-items:center;font-weight:600"><span>Drop-out alerts</span><input id="s-dropout" type="checkbox" style="flex:0;width:22px;height:22px"></label>
+          <button class="secondary" id="admin-push">Turn on admin alerts</button>
+        </div>
+
+        <div class="card hidden" id="admins-card">
+          <h2>Admins</h2>
+          <p class="muted small">Each admin gets their own PIN. Accountants can only see players and record payments.</p>
+          <div id="admins-list"></div>
+          <div class="grid2">
+            <div><label for="ad-name">Name</label><input id="ad-name" type="text" maxlength="40"></div>
+            <div><label for="ad-role">Role</label><select id="ad-role"><option value="admin">Admin</option><option value="accountant">Accountant</option></select></div>
+          </div>
+          <label for="ad-pin">PIN (4 to 8 digits)</label>
+          <input id="ad-pin" type="text" inputmode="numeric" maxlength="8">
+          <button class="secondary" id="ad-add" style="margin-top:10px">Add admin</button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="/admin.js" type="module"></script>
+</body>
+</html>

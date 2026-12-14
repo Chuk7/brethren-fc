@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Brethren FC</title>
+  <meta name="description" content="Sunday football: say if you're in, get game updates.">
+  <meta name="theme-color" content="#15171c">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon-64.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Brethren FC">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <img src="/icons/logo.png" alt="Brethren FC crest">
+    <div>
+      <h1>Brethren FC</h1>
+      <div class="sub">Sunday five-a-side · Abuja</div>
+    </div>
+    <div class="spacer"></div>
+  </header>
+
+  <main>
+    <!-- iPhone in Safari: install first, because the home-screen app is where notifications work -->
+    <div id="ios-install-banner" class="banner hidden">
+      <b>On iPhone? Add the app to your Home Screen first.</b>
+      <div class="muted">Notifications only work from the Home Screen app. It takes 20 seconds.</div>
+      <button class="link" data-open-guide>Show me how</button>
+    </div>
+
+    <!-- JOIN -->
+    <section id="view-join" class="hidden">
+      <div class="card">
+        <h2>Join Brethren FC</h2>
+        <p class="muted">Tell us who you are once. After that, saying you're in for Sunday is one tap.</p>
+        <form id="join-form" autocomplete="on">
+          <label for="j-name">Your name</label>
+          <input id="j-name" name="name" type="text" autocomplete="name" placeholder="e.g. Emeka Obi" required maxlength="40">
+          <label for="j-phone">Phone number</label>
+          <input id="j-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="e.g. 0803 123 4567" required>
+          <label>I am a</label>
+          <div class="seg">
+            <label><input type="radio" name="kind" value="member" checked><span>Club member</span></label>
+            <label><input type="radio" name="kind" value="guest"><span>Guest / plus-one</span></label>
+          </div>
+          <div id="invited-wrap" class="hidden">
+            <label for="j-invited">Who invited you? <span class="muted">(optional)</span></label>
+            <input id="j-invited" name="invitedBy" type="text" maxlength="40">
+          </div>
+          <div class="error" id="join-error"></div>
+          <button type="submit" id="join-btn">Join</button>
+          <p class="muted small hidden" id="sms-note"></p>
+        </form>
+        <form id="code-form" class="hidden">
+          <p>We sent a 6-digit code by SMS to <b id="code-phone"></b>.</p>
+          <label for="j-code">Code</label>
+          <input id="j-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" required>
+          <div class="error" id="code-error"></div>
+          <button type="submit" id="code-btn">Confirm</button>
+          <button type="button" class="link" id="code-back">Wrong number? Go back</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Get notifications</h2>
+        <p class="muted">We'll tell you when the game is confirmed or cancelled, and remind you to vote.</p>
+        <button class="secondary" data-open-guide>How to set up on iPhone or Android</button>
+      </div>
+    </section>
+
+    <!-- HOME -->
+    <section id="view-home" class="hidden">
+      <div id="push-banner" class="banner hidden"></div>
+
+      <div class="card" id="game-card">
+        <div class="muted" id="hello"></div>
+        <div class="game-date" id="game-date"></div>
+        <div class="muted" id="game-meta"></div>
+        <a id="map-link" class="hidden" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px;color:var(--green);font-weight:700;text-decoration:none">📍 Directions to the pitch</a>
+        <div style="margin-top:8px"><span class="status-pill" id="game-status"></span></div>
+        <div class="muted" id="game-note" style="margin-top:8px"></div>
+        <div id="pay-box" class="banner hidden" style="margin:12px 0 0"></div>
+        <div class="counts">
+          <div class="c-in"><b id="n-in">0</b>In<div class="small muted" id="n-in-guests"></div></div>
+          <div class="c-maybe"><b id="n-maybe">0</b>Maybe</div>
+          <div class="c-out"><b id="n-out">0</b>Out</div>
+        </div>
+        <div id="vote-area">
+          <div class="muted" id="vote-prompt" style="margin-top:14px">Are you playing?</div>
+          <div class="vote-btns">
+            <button data-choice="in">In 👍</button>
+            <button data-choice="maybe">Maybe 🤔</button>
+            <button data-choice="out">Out 👎</button>
+          </div>
+          <div id="guests-row" class="row hidden" style="align-items:center;margin-top:12px">
+            <div><b>Bringing guests?</b><div class="muted small">Plus-ones who aren't on the app</div></div>
+            <div class="row" style="flex:0 0 auto;align-items:center;gap:6px">
+              <button class="secondary" id="guests-minus" style="width:44px" aria-label="Fewer guests">−</button>
+              <b id="guests-n" style="min-width:24px;text-align:center;font-size:1.2rem">0</b>
+              <button class="secondary" id="guests-plus" style="width:44px" aria-label="More guests">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="names" id="names"></div>
+      </div>
+
+      <div class="card" id="announce-card">
+        <h2>Announcements</h2>
+        <div id="announcements" class="muted">Nothing yet.</div>
+      </div>
+
+      <div class="card">
+        <h2>Notifications</h2>
+        <div id="push-status" class="muted"></div>
+        <div class="row" style="margin-top:10px">
+          <button class="secondary" data-open-guide>Setup guide</button>
+          <button class="secondary" id="test-push">Send me a test</button>
+        </div>
+      </div>
+      <p class="muted small" style="text-align:center">Not you? <button class="link" id="switch-user">Sign out on this device</button></p>
+    </section>
+
+    <!-- GUIDE -->
+    <section id="view-guide" class="hidden">
+      <div class="card">
+        <h2>Set up notifications</h2>
+        <p class="muted">Pick your phone. Follow the steps once and you'll get game updates straight to your lock screen.</p>
+        <div class="tabs">
+          <button data-tab="ios">iPhone</button>
+          <button data-tab="android">Android</button>
+        </div>
+
+        <div data-pane="ios">
+          <p class="muted small">Needs iOS 16.4 or newer. Use <b>Safari</b> (not WhatsApp's built-in browser: if you opened the link from WhatsApp, tap ••• and choose <i>Open in Safari</i>).</p>
+          <ol class="steps">
+            <li>
+              <b>Tap the Share button</b>
+              <p class="muted">The square with an arrow pointing up. It's at the bottom of Safari. On newer iPhones, tap <b>•••</b> first, then <b>Share</b>.</p>
+              <div class="shot"><div class="screen">
+                <div style="padding:26px 12px;text-align:center;color:#555">brethrenfc… page</div>
+                <div class="bar">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+                  <svg class="hl" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="2"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11v9h12v-9"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>
+                </div>
+              </div></div>
+            </li>
+            <li>
+              <b>Choose “Add to Home Screen”</b>
+              <p class="muted">Scroll down the list if you don't see it (tap <i>View More</i> on newer iPhones). If you see <b>Open as Web App</b>, leave it switched on. Then tap <b>Add</b>.</p>
+              <div class="shot"><div class="screen sheet">
+                <div>Copy <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg></div>
+                <div>Add to Reading List <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6"><circle cx="7" cy="12" r="4"/><circle cx="17" cy="12" r="4"/></svg></div>
+                <div class="hl"><b>Add to Home Screen</b> <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></div>
+                <div>Find on Page <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg></div>
+              </div></div>
+            </li>
+            <li>
+              <b>Open Brethren FC from your Home Screen</b>
+              <p class="muted">Close Safari and tap the new <b>BFC</b> icon. Join again there with the same phone number (it links to the same profile).</p>
+              <div class="shot"><div class="screen"><div class="home-icons"><span></span><span></span><img src="/icons/apple-touch-icon.png" alt="" class="hl"><span></span></div></div></div>
+            </li>
+            <li>
+              <b>Tap “Turn on notifications”, then “Allow”</b>
+              <p class="muted">The button is at the top of the app. Your iPhone will ask once.</p>
+              <div class="shot"><div class="screen" style="padding:6px 0">
+                <div class="dialog"><p><b>“Brethren FC” Would Like to Send You Notifications</b></p><div class="btns"><span>Don't Allow</span><span class="hl">Allow</span></div></div>
+              </div></div>
+            </li>
+          </ol>
+        </div>
+
+        <div data-pane="android" class="hidden">
+          <p class="muted small">Use <b>Chrome</b>. If you opened the link inside WhatsApp, tap ⋮ and choose <i>Open in Chrome</i>.</p>
+          <button id="android-install" class="gold hidden" style="margin-bottom:14px">Install Brethren FC now</button>
+          <ol class="steps">
+            <li>
+              <b>Tap the ⋮ menu</b>
+              <p class="muted">Top-right corner of Chrome.</p>
+              <div class="shot"><div class="screen">
+                <div class="urlbar"><span class="url">brethrenfc…</span><b class="hl" style="padding:0 6px;font-size:1.2rem">⋮</b></div>
+                <div class="menu"><div>New tab</div><div>History</div><div class="hl"><b>Add to home screen</b></div><div>Settings</div></div>
+              </div></div>
+            </li>
+            <li>
+              <b>Tap “Add to home screen” or “Install app”</b>
+              <p class="muted">Then tap <b>Install</b> (or <b>Add</b>). The BFC icon appears with your apps.</p>
+            </li>
+            <li>
+              <b>Open the app, tap “Turn on notifications”, then “Allow”</b>
+              <div class="shot"><div class="screen" style="padding:6px 0">
+                <div class="dialog"><p>Allow <b>Brethren FC</b> to send you notifications?</p><div class="btns"><span class="hl" style="font-weight:700">Allow</span><span style="font-weight:400">Don't allow</span></div></div>
+              </div></div>
+            </li>
+          </ol>
+          <p class="muted small">Not getting them? Check Settings → Apps → Chrome (or Brethren FC) → Notifications is on, and that battery saver isn't blocking Chrome.</p>
+        </div>
+        <button id="guide-back" style="margin-top:6px">Done</button>
+      </div>
+    </section>
+
+    <div id="loading" class="muted" style="text-align:center;padding:40px">Loading…</div>
+
+    <footer class="muted small" style="text-align:center;margin-top:24px">
+      Follow the club:
+      <a href="https://www.instagram.com/brethrenfc_23/" target="_blank" rel="noopener">Instagram @brethrenfc_23</a> ·
+      <a href="https://x.com/brethrenfc_23" target="_blank" rel="noopener">X @brethrenfc_23</a>
+    </footer>
+  </main>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

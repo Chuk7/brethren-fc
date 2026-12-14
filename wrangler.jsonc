@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "brethren-fc",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  // Created automatically on first deploy.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "brethren-fc" }
+  ],
+  // The worker calls itself so each batch of 40 pushes gets its own request allowance.
+  "services": [
+    { "binding": "SELF", "service": "brethren-fc" }
+  ],
+  // Every hour; reminder times are set from the admin page.
+  "triggers": { "crons": ["0 * * * *"] },
+  "vars": {
+    "TERMII_BASE_URL": "https://v3.api.termii.com",
+    "TERMII_SENDER_ID": "N-Alert",
+    "TERMII_CHANNEL": "dnd"
+  },
+  "observability": { "enabled": true }
+}

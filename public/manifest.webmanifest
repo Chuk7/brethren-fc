@@ -1,0 +1,16 @@
+{
+  "name": "Brethren FC",
+  "short_name": "Brethren FC",
+  "description": "Sunday football availability and club notifications",
+  "start_url": "/?source=homescreen",
+  "scope": "/",
+  "id": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#15171c",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

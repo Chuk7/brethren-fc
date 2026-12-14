@@ -1,0 +1,16 @@
+{
+  "name": "brethren-fc",
+  "version": "1.0.0",
+  "description": "Brethren FC availability and notifications PWA",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "http_ece": "^1.2.2",
+    "wrangler": "^4.173.1"
+  },
+  "private": true,
+  "type": "module"
+}
