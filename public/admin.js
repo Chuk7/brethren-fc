@@ -606,7 +606,6 @@ function renderSettings() {
   fillSelect($('#s-r2-day'), days, s.remind2_day);
   fillSelect($('#s-r2-hour'), hours, s.remind2_hour);
   fillSelect($('#s-final-hour'), hours, s.final_hour);
-  $('#s-auto').checked = s.auto_confirm === 'on';
   $('#s-min').value = s.min_players;
 
   const owner = data.who.role === 'owner';
@@ -634,7 +633,6 @@ $('#s-save').addEventListener('click', async () => {
       remind2_day: $('#s-r2-day').value,
       remind2_hour: $('#s-r2-hour').value,
       final_hour: $('#s-final-hour').value,
-      auto_confirm: $('#s-auto').checked ? 'on' : 'off',
       min_players: Number($('#s-min').value),
     });
     toast('Settings saved.');

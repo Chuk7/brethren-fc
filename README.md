@@ -22,7 +22,7 @@ Runs free on Cloudflare: one Worker serves the pages and API, a D1 database stor
 - **Match day**: tick who played and who paid, per game, with the total collected. Marking paid charges the fee for the player plus their guests.
 - **History** (downloadable as CSV): actual attendance (ticked on match day), no-shows (voted In but didn't come), walk-ins, votes, guests brought and payments per player, and per past game.
 - **Announce**: preview, then push a message to everyone, In + Maybe, In only, or people who haven't voted.
-- **Settings**: kick-off time, venue, fee, pitch price per hour, payment account, Google Maps link, reminder times, minimum players, auto-confirm, drop-out alerts, and admin accounts.
+- **Settings**: kick-off time, venue, fee, pitch price per hour, payment account, Google Maps link, reminder times, minimum players, drop-out alerts, and admin accounts.
 
 **Admin roles**
 - **Owner**: the `ADMIN_PIN` secret. Can do everything, including adding and removing admins.
@@ -32,7 +32,7 @@ Runs free on Cloudflare: one Worker serves the pages and API, a D1 database stor
 **Automatic notifications** (times can be changed in Settings)
 - Saturday 3pm: "Sunday match: are you in?" to everyone who hasn't voted.
 - Sunday 9am: second reminder to everyone who still hasn't voted.
-- Sunday 2pm final check: if the game is still undecided and at least the minimum number (default 12, two teams of six) are In, it's confirmed automatically and everyone who isn't Out gets the confirmation with the payment details. If not, players who haven't said Out get "we need X more", and admin phones get "decide today's game".
+- Sunday 2pm final check: voting closes. If at least the minimum number (default 12) are In, players who aren't Out hear that the admins are booking the pitch, and admin phones get "Book the pitch, then confirm". If not, players get "we need X more" and admins get "decide today's game". The match is never confirmed automatically, because it depends on the pitch being available; the confirmation (with payment details) goes out when an admin taps Confirm.
 - Voting closes at the final check (2pm Sunday by default, follows the "final check" setting). After that players can't change their answer in the app; admins can still change anyone's vote on the Players tab.
 - Any time someone changes from In or Maybe to Out, admin phones get an alert.
 - Admin phones opt in from Settings → "Turn on admin alerts".

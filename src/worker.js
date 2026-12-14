@@ -107,7 +107,6 @@ const DEFAULT_SETTINGS = {
   remind2_day: '0', remind2_hour: '9',    // Sunday 9am
   final_hour: '14',                       // Sunday 2pm final check
   min_players: '12',  // two teams of six (6-a-side); 14 for 7-a-side
-  auto_confirm: 'on',
   match_fee: '3000',
   pitch_per_hour: '0', // naira per hour, set by admins
   pay_details: '',     // e.g. "GTBank 0123456789 Brethren FC"
@@ -1026,7 +1025,7 @@ async function apiAdminSettings(request, env) {
   await audit(env, who, 'Saved settings', '');
   if (/^\d{1,2}:\d{2}$/.test(body.kickoff || '')) await setSetting(env, 'kickoff', body.kickoff);
   if (body.venue !== undefined) await setSetting(env, 'venue', clean(body.venue, 80));
-  for (const key of ['reminders', 'auto_confirm']) {
+  for (const key of ['reminders']) {
     if (body[key] === 'on' || body[key] === 'off') await setSetting(env, key, body[key]);
   }
   for (const key of ['remind1_day', 'remind2_day']) {
@@ -1087,41 +1086,29 @@ export async function runScheduled(env, nowMs = Date.now()) {
     done.push({ remind: n, ...p });
   }
 
-  // Final check on game day: auto-confirm if enough players, otherwise warn.
+  // Final check on game day. The match is never confirmed automatically:
+  // the pitch has to be booked first, so admins confirm by hand.
   if (isGameDay && Number(s.final_hour) === hour && game.status === 'open' &&
       (await claimSlot(env, `ran_final_${game.date}`))) {
     const min = Number(s.min_players) || 12;
-    if (s.auto_confirm === 'on' && counts.in >= min) {
-      await env.DB.prepare(
-        `INSERT INTO games (date, status, kickoff, venue, note, updated_at) VALUES (?, 'confirmed', ?, ?, ?, ?)
-         ON CONFLICT(date) DO UPDATE SET status = 'confirmed', updated_at = excluded.updated_at`
-      ).bind(game.date, game.kickoff, game.venue, game.note, nowIso()).run();
-      const where = game.venue ? ` at ${game.venue}` : '';
-      const title = '✅ Game ON today';
-      const body = `Confirmed: ${prettyTime(game.kickoff)}${where}. ${counts.in} players in.${payLine(s)}`;
-      const push = await pushToAudience(env, 'not_out', { title, body, url: '/', topic: 'game-status' }, game.date);
-      await env.DB.prepare('INSERT INTO announcements (title, body, audience, created_at, sent) VALUES (?, ?, ?, ?, ?)')
-        .bind(title, body, 'not_out', nowIso(), push.sent).run();
-      await audit(env, SYSTEM, 'Auto-confirmed match', `${counts.in} in; ${pushSummary(push)}`);
-      done.push({ final: 'confirmed', ...push });
-    } else {
-      const short = Math.max(0, min - counts.in);
-      const title = short ? `⚠️ Only ${counts.in} in for today` : `⚽ ${counts.in} in for today`;
-      const body = short
-        ? `We need ${short} more for ${prettyTime(game.kickoff)}. Maybe or not voted yet? Tap to say you're in.`
-        : `Admins: please confirm or cancel today's game.`;
-      const players = short
-        ? await pushToAudience(env, 'not_out', { title, body, url: '/', topic: 'reminder' }, game.date)
-        : null;
-      const admins = await pushToAudience(env, 'admins', {
-        title: '🛠️ Decide today\'s game',
-        body: `${counts.in} in, ${counts.maybe} maybe (minimum ${min}). Open the admin page to confirm or cancel.`,
-        url: '/admin.html',
-        topic: 'admin',
-      }, game.date);
-      await audit(env, SYSTEM, 'Final check: undecided', `${counts.in} in (min ${min}); players ${pushSummary(players)}; admins ${pushSummary(admins)}`);
-      done.push({ final: 'undecided', players, admins });
-    }
+    const enough = counts.in >= min;
+    const short = Math.max(0, min - counts.in);
+    const title = enough ? `⚽ We have ${counts.in} for today` : `⚠️ Only ${counts.in} in for today`;
+    const body = enough
+      ? `Enough players for ${prettyTime(game.kickoff)}. Voting is closed and the admins are booking the pitch. Confirmation and payment details will follow.`
+      : `We need ${short} more for ${prettyTime(game.kickoff)}. The admins will decide shortly.`;
+    const players = await pushToAudience(env, 'not_out', { title, body, url: '/', topic: 'reminder' }, game.date);
+    const admins = await pushToAudience(env, 'admins', {
+      title: enough ? '🛠️ Book the pitch, then confirm' : '🛠️ Decide today\'s game',
+      body: enough
+        ? `${counts.in} in, ${counts.maybe} maybe (minimum ${min}). Book the pitch, then tap Confirm on the admin page.`
+        : `${counts.in} in, ${counts.maybe} maybe (minimum ${min}). Open the admin page to confirm or cancel.`,
+      url: '/admin.html',
+      topic: 'admin',
+    }, game.date);
+    await audit(env, SYSTEM, enough ? 'Final check: enough players' : 'Final check: short of players',
+      `${counts.in} in (min ${min}); players ${pushSummary(players)}; admins ${pushSummary(admins)}`);
+    done.push({ final: enough ? 'enough' : 'short', players, admins });
   }
   return done;
 }

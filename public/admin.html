@@ -270,10 +270,9 @@
           </div>
           <label>Final check on Sunday</label>
           <select id="s-final-hour"></select>
-          <label class="row" style="align-items:center;font-weight:600;margin-top:14px"><span>Auto-confirm if enough players</span><input id="s-auto" type="checkbox" style="flex:0;width:22px;height:22px"></label>
           <label for="s-min">Minimum players to play</label>
           <input id="s-min" type="number" min="2" max="40">
-          <p class="muted small">At the final check: if the game is still undecided and at least this many are In, it's confirmed and everyone not Out gets the message. Otherwise players who haven't said Out get a “we need X more” push and admin phones get an alert to decide.</p>
+          <p class="muted small">At the final check voting closes. If at least this many are In, players hear that the pitch is being booked and admin phones get “Book the pitch, then confirm”. If not, players get a “we need X more” push and admins get an alert to decide. The match is only confirmed when an admin taps Confirm.</p>
         </div>
         <button id="s-save">Save settings</button>
 
