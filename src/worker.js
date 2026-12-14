@@ -905,7 +905,7 @@ export async function runScheduled(env, nowMs = Date.now()) {
     if (s.reminders !== 'on') break;
     if (Number(s[`remind${n}_day`]) !== day || Number(s[`remind${n}_hour`]) !== hour) continue;
     if (!(await claimSlot(env, `ran_remind${n}_${game.date}`))) continue;
-    const title = isGameDay ? '⚽ Football today, are you in?' : '⚽ Football on Sunday, are you in?';
+    const title = isGameDay ? '⚽ Sunday match today: are you in?' : '⚽ Sunday match: are you in?';
     const body = `${counts.in} in, ${counts.maybe} maybe so far for ${prettyTime(game.kickoff)} ${when}. Tap to vote.`;
     done.push({ remind: n, ...(await pushToAudience(env, 'not_voted', { title, body, url: '/', topic: 'reminder' }, game.date)) });
   }
