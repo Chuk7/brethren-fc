@@ -138,7 +138,7 @@
         <div class="card">
           <h2>Send an announcement</h2>
           <label for="a-title">Title</label>
-          <input id="a-title" type="text" maxlength="60" placeholder="Brethren FC">
+          <input id="a-title" type="text" maxlength="60" placeholder="Brethren Football Club">
           <label for="a-body">Message</label>
           <textarea id="a-body" maxlength="300" placeholder="e.g. AGM next Sunday after the game."></textarea>
           <label for="a-audience">Send to</label>
@@ -222,6 +222,21 @@
       </div>
     </section>
   </main>
+  <div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cm-head">
+    <div class="modal-box">
+      <h2 id="cm-head">Are you sure?</h2>
+      <p class="muted" id="cm-reach"></p>
+      <div class="push-preview">
+        <img src="/icons/icon-192.png" alt="">
+        <div><b id="cm-title"></b><div id="cm-body"></div></div>
+      </div>
+      <p class="muted small" id="cm-extra"></p>
+      <div class="row" style="margin-top:14px">
+        <button class="secondary" id="cm-cancel">Cancel</button>
+        <button id="cm-ok">Yes, send it</button>
+      </div>
+    </div>
+  </div>
   <script src="/admin.js" type="module"></script>
 </body>
 </html>

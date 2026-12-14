@@ -137,3 +137,8 @@ nav.admin-tabs button.active { background: var(--green); color: #fff; }
 .paid-toggle.on::after { left: 19px; }
 
 footer a { color: var(--green); font-weight: 600; text-decoration: none; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: grid; place-items: center; z-index: 20; padding: 16px; }
+.modal-box { background: #fff; border-radius: var(--radius); padding: 20px; width: 100%; max-width: 440px; }
+.modal-box h2 { margin: 0 0 6px; }
+.push-preview { display: flex; gap: 10px; background: #f1f1f3; border-radius: 14px; padding: 12px; font-size: .9rem; }
+.push-preview img { width: 36px; height: 36px; border-radius: 8px; }

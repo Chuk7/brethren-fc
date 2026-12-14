@@ -268,7 +268,7 @@ async function readJson(request) {
 
 // Audience: 'all' | 'in_maybe' | 'not_voted' | 'in'
 async function subsForAudience(env, audience, gameDate) {
-  let sql = 'SELECT s.endpoint, s.p256dh, s.auth FROM subs s';
+  let sql = 'SELECT s.endpoint, s.p256dh, s.auth, s.player_id FROM subs s';
   const binds = [];
   if (audience === 'in_maybe' || audience === 'in') {
     sql += " JOIN votes v ON v.player_id = s.player_id AND v.game_date = ? AND v.choice IN (" +
@@ -619,6 +619,12 @@ function gameLabel(game) {
   return day;
 }
 
+// Who a push would reach, for the admin's "Are you sure?" step.
+async function audienceSize(env, audience, gameDate) {
+  const subs = await subsForAudience(env, audience, gameDate);
+  return { devices: subs.length, people: new Set(subs.map((x) => x.player_id)).size };
+}
+
 async function apiAdminGame(request, env) {
   await requireAdmin(request, env);
   const body = await readJson(request);
@@ -627,6 +633,23 @@ async function apiAdminGame(request, env) {
   const kickoff = /^\d{1,2}:\d{2}$/.test(body.kickoff || '') ? body.kickoff : game.kickoff;
   const venue = body.venue !== undefined ? clean(body.venue, 80) : game.venue;
   const note = body.note !== undefined ? clean(body.note, 200) : game.note;
+  const notify = !!body.notify && (status === 'confirmed' || status === 'cancelled');
+  const audience = ['all', 'in_maybe', 'in'].includes(body.audience) ? body.audience : 'all';
+
+  let title = '', msg = '';
+  if (notify) {
+    const updated = { ...game, status, kickoff, venue, note };
+    const where = venue ? ` at ${venue}` : '';
+    title = status === 'confirmed' ? '✅ Sunday match confirmed' : '❌ Sunday match cancelled';
+    const settings = await getSettings(env);
+    msg = status === 'confirmed'
+      ? `${gameLabel(updated)} match confirmed, ${prettyTime(kickoff)}${where}.${note ? ' ' + note : ''}${payLine(settings)}`
+      : `No match on ${gameLabel(updated)}.${note ? ' ' + note : ''}`;
+  }
+  if (body.preview) {
+    return json({ preview: { title, body: msg, ...(notify ? await audienceSize(env, audience, game.date) : { devices: 0, people: 0 }) } });
+  }
+
   await env.DB.prepare(
     `INSERT INTO games (date, status, kickoff, venue, note, updated_at) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(date) DO UPDATE SET status = excluded.status, kickoff = excluded.kickoff,
@@ -634,15 +657,7 @@ async function apiAdminGame(request, env) {
   ).bind(game.date, status, kickoff, venue, note, nowIso()).run();
 
   let push = null;
-  if (body.notify && (status === 'confirmed' || status === 'cancelled')) {
-    const updated = { ...game, status, kickoff, venue, note };
-    const where = venue ? ` at ${venue}` : '';
-    const title = status === 'confirmed' ? '✅ Game ON this Sunday' : '❌ Game CANCELLED';
-    const settings = await getSettings(env);
-    const msg = status === 'confirmed'
-      ? `${gameLabel(updated)} game confirmed, ${prettyTime(kickoff)}${where}.${note ? ' ' + note : ''}${payLine(settings)}`
-      : `No game on ${gameLabel(updated)}.${note ? ' ' + note : ''}`;
-    const audience = ['all', 'in_maybe', 'in'].includes(body.audience) ? body.audience : 'all';
+  if (notify) {
     push = await pushToAudience(env, audience, { title, body: msg, url: '/', topic: 'game-status' }, game.date);
     await env.DB.prepare('INSERT INTO announcements (title, body, audience, created_at, sent) VALUES (?, ?, ?, ?, ?)')
       .bind(title, msg, audience, nowIso(), push.sent).run();
@@ -653,10 +668,11 @@ async function apiAdminGame(request, env) {
 async function apiAdminAnnounce(request, env) {
   await requireAdmin(request, env);
   const body = await readJson(request);
-  const title = clean(body.title, 60) || 'Brethren FC';
+  const title = clean(body.title, 60) || 'Brethren Football Club';
   const text = String(body.body ?? '').trim().slice(0, 300);
   if (!text) throw new HttpError(400, 'Write a message first.');
   const audience = ['all', 'in_maybe', 'in', 'not_voted'].includes(body.audience) ? body.audience : 'all';
+  if (body.preview) return json({ preview: { title, body: text, ...(await audienceSize(env, audience, nextGameDate())) } });
   const push = await pushToAudience(env, audience, { title, body: text, url: '/', topic: 'announce' });
   await env.DB.prepare('INSERT INTO announcements (title, body, audience, created_at, sent) VALUES (?, ?, ?, ?, ?)')
     .bind(title, text, audience, nowIso(), push.sent).run();

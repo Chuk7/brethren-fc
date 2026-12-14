@@ -15,11 +15,11 @@ Runs free on Cloudflare: one Worker serves the pages and API, a D1 database stor
 - Latest announcements, a "send me a test notification" button, and Instagram / X links.
 
 **Admins** (`/admin.html`, PIN protected)
-- **Game**: headcount, money estimate (In × fee, and with Maybes) against the pitch price for 1, 1.5 and 2 hours, confirm or cancel with a push, and "Share on WhatsApp" with the status ready to send.
+- **Game**: headcount, money estimate (In × fee, and with Maybes) against the pitch price for 1, 1.5 and 2 hours, confirm or cancel with a push (every push first shows an "Are you sure?" preview of the message and how many players it reaches), and "Share on WhatsApp" with the status ready to send.
 - **Players**: everyone who joined, their vote and guests, member or guest, phone verified, notifications on or off. Admins can record a vote for someone who answered on WhatsApp.
 - **Match day**: tick who played and who paid, per game, with the total collected. Marking paid charges the fee for the player plus their guests.
 - **History**: actual attendance (ticked on match day), no-shows (voted In but didn't come), walk-ins, votes, guests brought and payments per player, and per past game.
-- **Announce**: push a message to everyone, In + Maybe, In only, or people who haven't voted.
+- **Announce**: preview, then push a message to everyone, In + Maybe, In only, or people who haven't voted.
 - **Settings**: kick-off time, venue, fee, pitch price per hour, payment account, Google Maps link, reminder times, minimum players, auto-confirm, drop-out alerts, and admin accounts.
 
 **Admin roles**

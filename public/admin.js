@@ -41,6 +41,26 @@ function pushResult(p) {
   return ` Push sent to ${p.sent} of ${p.devices} device${p.devices === 1 ? '' : 's'}.` + (p.failed ? ` ${p.failed} failed.` : '');
 }
 
+// "Are you sure?" with a preview of the notification and who gets it. Resolves true if confirmed.
+function confirmPush({ title, body, people, devices, extra }) {
+  return new Promise((resolve) => {
+    $('#cm-title').textContent = title;
+    $('#cm-body').textContent = body;
+    $('#cm-reach').textContent = devices
+      ? `This notification goes to ${people} player${people === 1 ? '' : 's'} (${devices} device${devices === 1 ? '' : 's'}) right away. It can't be unsent.`
+      : 'Nobody in this group has notifications on yet, so no one will get a push. It will still show in the app.';
+    $('#cm-extra').textContent = extra || '';
+    $('#confirm-modal').classList.remove('hidden');
+    const done = (v) => {
+      $('#confirm-modal').classList.add('hidden');
+      $('#cm-ok').onclick = $('#cm-cancel').onclick = null;
+      resolve(v);
+    };
+    $('#cm-ok').onclick = () => done(true);
+    $('#cm-cancel').onclick = () => done(false);
+  });
+}
+
 // ---------- login ----------
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -139,17 +159,21 @@ function renderMoney() {
 }
 
 async function setGame(status, notify) {
-  const label = { confirmed: 'confirm the game and notify players', cancelled: 'CANCEL the game and notify players' }[status];
-  if (notify && !confirm(`Are you sure you want to ${label}?`)) return;
+  const payload = {
+    status,
+    notify,
+    kickoff: $('#g-kickoff').value,
+    venue: $('#g-venue').value,
+    note: $('#g-note').value,
+    audience: $('#g-audience').value,
+  };
   try {
-    const r = await api('/api/admin/game', {
-      status,
-      notify,
-      kickoff: $('#g-kickoff').value,
-      venue: $('#g-venue').value,
-      note: $('#g-note').value,
-      audience: $('#g-audience').value,
-    });
+    if (notify) {
+      const { preview } = await api('/api/admin/game', { ...payload, preview: true });
+      const extra = status === 'cancelled' ? 'This also marks the match as cancelled in the app and stops reminders.' : 'This also marks the match as confirmed in the app.';
+      if (!(await confirmPush({ ...preview, extra }))) return;
+    }
+    const r = await api('/api/admin/game', payload);
     toast('Saved.' + pushResult(r.push));
     await refresh();
   } catch (err) { toast(err.message); }
@@ -278,9 +302,11 @@ function renderAnnounce() {
 $('#a-send').addEventListener('click', async () => {
   const body = $('#a-body').value.trim();
   if (!body) { toast('Write a message first.'); return; }
-  if (!confirm('Send this push now?')) return;
   try {
-    const r = await api('/api/admin/announce', { title: $('#a-title').value, body, audience: $('#a-audience').value });
+    const payload = { title: $('#a-title').value, body, audience: $('#a-audience').value };
+    const { preview } = await api('/api/admin/announce', { ...payload, preview: true });
+    if (!(await confirmPush(preview))) return;
+    const r = await api('/api/admin/announce', payload);
     toast('Sent.' + pushResult(r.push));
     $('#a-body').value = '';
     await refresh();
