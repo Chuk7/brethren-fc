@@ -15,14 +15,14 @@ Runs free on Cloudflare: one Worker serves the pages and API, a D1 database stor
 - Latest announcements, a "send me a test notification" button, and Instagram / X links.
 
 **Admins** (`/admin.html`, PIN protected, works on phone and desktop)
-- **Dashboard**: next match with headcount, Maybes, who hasn't voted (and who has no notifications), players still needed, notification reach, the money estimate against pitch cost, charts of headcount and fees per match (hover or tap a column for details, or view as a table), season stats with most appearances and most no-shows, and recent admin activity.
+- **Dashboard**: next match with headcount, Maybes, who hasn't voted (and who has no notifications), players still needed, notification reach, the money estimate against pitch cost, who still owes match fees (with a WhatsApp reminder), charts of headcount and fees per match (hover or tap a column for details, or view as a table), season stats with most appearances and most no-shows, and recent admin activity.
 - **Activity**: a log of every admin action (who confirmed, who marked paid, who changed settings) and every automatic reminder, plus all notifications sent and how many were delivered.
 - **Game**: headcount, money estimate (In × fee, and with Maybes) against the pitch price for 1, 1.5 and 2 hours, confirm or cancel with a push (every push first shows an "Are you sure?" preview of the message and how many players it reaches), and "Share on WhatsApp" with the status ready to send.
 - **Players**: search, filters (members, guests, not voted, no notifications, unverified), edit name and phone, download as CSV. Everyone who joined, their vote and guests, member or guest, phone verified, notifications on or off. Admins can record a vote for someone who answered on WhatsApp.
 - **Match day**: tick who played and who paid, per game, with the total collected. Marking paid charges the fee for the player plus their guests.
 - **History** (downloadable as CSV): actual attendance (ticked on match day), no-shows (voted In but didn't come), walk-ins, votes, guests brought and payments per player, and per past game.
 - **Announce**: preview, then push a message to everyone, In + Maybe, In only, or people who haven't voted.
-- **Settings**: kick-off time, venue, fee, pitch price per hour, payment account, Google Maps link, reminder times, minimum players, drop-out alerts, and admin accounts.
+- **Settings**: kick-off time, venue, fee, pitch price per hour, payment account, Google Maps link, reminder times, players needed for 1 hour (12) and 1 hour 30 (16), drop-out alerts, and admin accounts.
 
 **Admin roles**
 - **Owner**: the `ADMIN_PIN` secret. Can do everything, including adding and removing admins.

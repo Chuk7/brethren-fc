@@ -13,6 +13,10 @@ const CHOICES = ['in', 'maybe', 'out'];
 const MAX_GUESTS = 5;
 
 const SCHEMA = [
+  // Length of the pitch booking for a confirmed match, in minutes.
+  `CREATE TABLE IF NOT EXISTS game_sessions (
+     date TEXT PRIMARY KEY,
+     minutes INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS players (
      id INTEGER PRIMARY KEY AUTOINCREMENT,
      name TEXT NOT NULL,
@@ -106,7 +110,8 @@ const DEFAULT_SETTINGS = {
   remind1_day: '6', remind1_hour: '15',   // Saturday 3pm
   remind2_day: '0', remind2_hour: '9',    // Sunday 9am
   final_hour: '14',                       // Sunday 2pm final check
-  min_players: '12',  // two teams of six (6-a-side); 14 for 7-a-side
+  min_players: '12',    // In by 2pm to book 1 hour
+  min_players_90: '16', // In by 2pm to book 1 hour 30 mins
   match_fee: '3000',
   pitch_per_hour: '0', // naira per hour, set by admins
   pay_details: '',     // e.g. "GTBank 0123456789 Brethren FC"
@@ -413,6 +418,8 @@ async function apiState(request, env) {
   return json({
     game: {
       ...game, kickoffLabel: prettyTime(game.kickoff), minPlayers,
+      minPlayers90: Number(settings.min_players_90) || 16,
+      minutes: game.status === 'confirmed' ? await sessionMinutes(env, game.date) : null,
       voteDeadline: prettyTime(`${String(finalHour).padStart(2, '0')}:00`),
       votingClosed: votingClosed(game.date, finalHour),
     },
@@ -633,7 +640,7 @@ async function apiAdminOverview(request, env) {
   ).all();
   return json({
     who,
-    game: { ...game, kickoffLabel: prettyTime(game.kickoff) },
+    game: { ...game, kickoffLabel: prettyTime(game.kickoff), minutes: await sessionMinutes(env, game.date) },
     counts,
     players: who.role === 'accountant' ? players.map(({ phone, ...p }) => p) : players,
     admins,
@@ -651,6 +658,33 @@ function payLine(settings) {
   if (!settings.pay_details) return '';
   const fee = Number(settings.match_fee) || 0;
   return ` Those who are in, please pay ${fee ? naira(fee) + ' ' : ''}into ${settings.pay_details}.`;
+}
+
+const SESSION_MINUTES = [60, 90, 120];
+
+function durationLabel(minutes) {
+  return { 60: '1 hour', 90: '1 hour 30 mins', 120: '2 hours' }[minutes] || `${minutes} mins`;
+}
+
+// 12 In books 1 hour, 16 In books 1 hour 30 (both adjustable in Settings).
+function autoMinutes(inCount, s) {
+  return inCount >= (Number(s.min_players_90) || 16) ? 90 : 60;
+}
+
+async function sessionMinutes(env, date) {
+  const r = await env.DB.prepare('SELECT minutes FROM game_sessions WHERE date = ?').bind(date).first();
+  return r?.minutes || null;
+}
+
+// The club's usual WhatsApp confirmation, line by line.
+function confirmationText({ inCount, minutes, kickoff, venue, note, s }) {
+  const fee = Number(s.match_fee) || 0;
+  const lines = [`Game confirmed with ${inCount} players for ${durationLabel(minutes)}.`, `Time: ${prettyTime(kickoff)}`];
+  if (fee) lines.push(`Amount: ${naira(fee)}`);
+  if (venue) lines.push(`Venue: ${venue}`);
+  if (s.pay_details) lines.push(`Pay to: ${s.pay_details}`);
+  if (note) lines.push(note);
+  return lines.join('\n');
 }
 
 function gameLabel(game) {
@@ -676,14 +710,16 @@ async function apiAdminGame(request, env) {
   const notify = !!body.notify && (status === 'confirmed' || status === 'cancelled');
   const audience = ['all', 'in_maybe', 'in'].includes(body.audience) ? body.audience : 'all';
 
+  const settings = await getSettings(env);
+  const { counts } = await headcount(env, game.date);
+  const minutes = SESSION_MINUTES.includes(Number(body.minutes)) ? Number(body.minutes) : autoMinutes(counts.in, settings);
+
   let title = '', msg = '';
   if (notify) {
     const updated = { ...game, status, kickoff, venue, note };
-    const where = venue ? ` at ${venue}` : '';
     title = status === 'confirmed' ? '✅ Sunday match confirmed' : '❌ Sunday match cancelled';
-    const settings = await getSettings(env);
     msg = status === 'confirmed'
-      ? `${gameLabel(updated)} match confirmed, ${prettyTime(kickoff)}${where}.${note ? ' ' + note : ''}${payLine(settings)}`
+      ? confirmationText({ inCount: counts.in, minutes, kickoff, venue, note, s: settings })
       : `No match on ${gameLabel(updated)}.${note ? ' ' + note : ''}`;
   }
   if (body.preview) {
@@ -695,6 +731,10 @@ async function apiAdminGame(request, env) {
      ON CONFLICT(date) DO UPDATE SET status = excluded.status, kickoff = excluded.kickoff,
        venue = excluded.venue, note = excluded.note, updated_at = excluded.updated_at`
   ).bind(game.date, status, kickoff, venue, note, nowIso()).run();
+  if (status === 'confirmed') {
+    await env.DB.prepare('INSERT INTO game_sessions (date, minutes) VALUES (?, ?) ON CONFLICT(date) DO UPDATE SET minutes = excluded.minutes')
+      .bind(game.date, minutes).run();
+  }
 
   let push = null;
   if (notify) {
@@ -704,7 +744,7 @@ async function apiAdminGame(request, env) {
   }
   if (status !== game.status || notify) {
     await audit(env, who, status === 'confirmed' ? 'Confirmed match' : status === 'cancelled' ? 'Cancelled match' : 'Reopened voting',
-      `${game.date} ${prettyTime(kickoff)}${venue ? ' at ' + venue : ''}; ${pushSummary(push)}`);
+      `${game.date} ${prettyTime(kickoff)}${status === 'confirmed' ? ', ' + durationLabel(minutes) : ''}${venue ? ' at ' + venue : ''}; ${pushSummary(push)}`);
   } else {
     await audit(env, who, 'Edited match details', `${game.date} ${prettyTime(kickoff)}${venue ? ' at ' + venue : ''}`);
   }
@@ -782,6 +822,57 @@ async function recentGameDates(env) {
   ).all();
   const dates = new Set([nextGameDate(), ...results.map((r) => r.d)]);
   return [...dates].sort().reverse().slice(0, 12);
+}
+
+// Who still owes match fees, over the last 10 confirmed matches. Each
+// person owes the fee for themselves plus any guests they brought.
+async function owesSummary(env, s) {
+  const fee = Number(s.match_fee) || 0;
+  if (!fee) return { fee, total: 0, players: [] };
+  const { results: games } = await env.DB.prepare(
+    "SELECT date FROM games WHERE status = 'confirmed' AND date <= ? ORDER BY date DESC LIMIT 10"
+  ).bind(nextGameDate()).all();
+  if (!games.length) return { fee, total: 0, players: [] };
+  const dates = games.map((g) => g.date);
+  const marks = dates.map(() => '?').join(',');
+  const [att, votes, pays, people] = await env.DB.batch([
+    env.DB.prepare(`SELECT game_date, player_id FROM attendance WHERE game_date IN (${marks})`).bind(...dates),
+    env.DB.prepare(`SELECT game_date, player_id, choice, guests FROM votes WHERE game_date IN (${marks})`).bind(...dates),
+    env.DB.prepare(`SELECT game_date, player_id FROM payments WHERE game_date IN (${marks})`).bind(...dates),
+    env.DB.prepare('SELECT id, name, kind FROM players'),
+  ]);
+  const today = new Date(Date.now() + LAGOS_OFFSET_MS).toISOString().slice(0, 10);
+  const key = (d, p) => `${d}|${p}`;
+  const voteBy = new Map(votes.results.map((v) => [key(v.game_date, v.player_id), v]));
+  const paid = new Set(pays.results.map((p) => key(p.game_date, p.player_id)));
+  const byPlayer = new Map();
+  for (const d of dates) {
+    const ticked = att.results.filter((a) => a.game_date === d).map((a) => a.player_id);
+    const votedIn = votes.results.filter((v) => v.game_date === d && v.choice === 'in').map((v) => v.player_id);
+    // Before the match is over, everyone In owes (plus walk-ins already ticked).
+    // Afterwards, if Match day was ticked, only those who actually played.
+    const liable = d < today && ticked.length ? ticked : [...new Set([...votedIn, ...ticked])];
+    for (const pid of liable) {
+      if (paid.has(key(d, pid))) continue;
+      const v = voteBy.get(key(d, pid));
+      const guests = v && v.choice !== 'out' ? v.guests || 0 : 0;
+      const entry = byPlayer.get(pid) || { id: pid, games: [], total: 0 };
+      entry.games.push({ date: d, amount: fee * (1 + guests), guests });
+      entry.total += fee * (1 + guests);
+      byPlayer.set(pid, entry);
+    }
+  }
+  const names = new Map(people.results.map((p) => [p.id, p]));
+  const players = [...byPlayer.values()]
+    .filter((e) => names.has(e.id))
+    .map((e) => ({ ...e, name: names.get(e.id).name, kind: names.get(e.id).kind }))
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  return { fee, total: players.reduce((n, p) => n + p.total, 0), players, matches: dates.length };
+}
+
+async function apiAdminOwes(request, env) {
+  await requireAdmin(request, env, ['owner', 'admin', 'accountant']);
+  return json(await owesSummary(env, await getSettings(env)));
 }
 
 async function apiAdminPayments(request, env) {
@@ -950,8 +1041,10 @@ async function apiAdminDashboard(request, env) {
       match_fee: Number(settings.match_fee) || 0,
       pitch_per_hour: Number(settings.pitch_per_hour) || 0,
       min_players: Number(settings.min_players) || 12,
+      min_players_90: Number(settings.min_players_90) || 16,
       reminders: settings.reminders,
     },
+    owes: await owesSummary(env, settings),
     reach: reach.results[0],
     notVoted: notVoted.results,
     trend: trend.results,
@@ -1048,6 +1141,8 @@ async function apiAdminSettings(request, env) {
   if (body.dropout_alerts === 'on' || body.dropout_alerts === 'off') await setSetting(env, 'dropout_alerts', body.dropout_alerts);
   const mp = Number(body.min_players);
   if (body.min_players !== undefined && Number.isInteger(mp) && mp >= 2 && mp <= 40) await setSetting(env, 'min_players', String(mp));
+  const mp90 = Number(body.min_players_90);
+  if (body.min_players_90 !== undefined && Number.isInteger(mp90) && mp90 >= 2 && mp90 <= 60) await setSetting(env, 'min_players_90', String(mp90));
   return json({ ok: true });
 }
 
@@ -1093,15 +1188,16 @@ export async function runScheduled(env, nowMs = Date.now()) {
     const min = Number(s.min_players) || 12;
     const enough = counts.in >= min;
     const short = Math.max(0, min - counts.in);
+    const length = durationLabel(autoMinutes(counts.in, s));
     const title = enough ? `⚽ We have ${counts.in} for today` : `⚠️ Only ${counts.in} in for today`;
     const body = enough
-      ? `Enough players for ${prettyTime(game.kickoff)}. Voting is closed and the admins are booking the pitch. Confirmation and payment details will follow.`
+      ? `Enough for ${length} at ${prettyTime(game.kickoff)}. Voting is closed and the admins are booking the pitch. Confirmation and payment details will follow.`
       : `We need ${short} more for ${prettyTime(game.kickoff)}. The admins will decide shortly.`;
     const players = await pushToAudience(env, 'not_out', { title, body, url: '/', topic: 'reminder' }, game.date);
     const admins = await pushToAudience(env, 'admins', {
       title: enough ? '🛠️ Book the pitch, then confirm' : '🛠️ Decide today\'s game',
       body: enough
-        ? `${counts.in} in, ${counts.maybe} maybe (minimum ${min}). Book the pitch, then tap Confirm on the admin page.`
+        ? `${counts.in} in, ${counts.maybe} maybe: enough for ${length}. Book the pitch, then tap Confirm on the admin page.`
         : `${counts.in} in, ${counts.maybe} maybe (minimum ${min}). Open the admin page to confirm or cancel.`,
       url: '/admin.html',
       topic: 'admin',
@@ -1129,6 +1225,7 @@ const ROUTES = {
   'POST /api/admin/settings': apiAdminSettings,
   'POST /api/admin/subscribe': apiAdminSubscribe,
   'GET /api/admin/payments': apiAdminPayments,
+  'GET /api/admin/owes': apiAdminOwes,
   'POST /api/admin/pay': apiAdminPay,
   'POST /api/admin/attend': apiAdminAttend,
   'GET /api/admin/history': apiAdminHistory,

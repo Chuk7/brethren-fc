@@ -150,8 +150,11 @@ function renderGame() {
   $('#g-kickoff').value = game.kickoff.padStart(5, '0');
   $('#g-venue').value = game.venue || '';
   $('#g-note').value = game.note || '';
+  const autoMin = counts.in >= Number(settings.min_players_90 || 16) ? 90 : 60;
+  $('#g-minutes').options[0].textContent = `Based on headcount (${DURATION[autoMin]})`;
+  if (game.minutes) $('#g-minutes').value = String(game.minutes);
   $('#g-paynote').textContent = settings.pay_details
-    ? `The confirmation will end with: “Those who are in, please pay ${naira(settings.match_fee)} into ${settings.pay_details}.”`
+    ? `The confirmation follows the club format: players and session length, time, amount, venue, and “Pay to: ${settings.pay_details}”. You'll see it before it sends.`
     : 'Tip: add the club account in Settings and it will be included in the confirmation.';
   renderMoney();
 }
@@ -191,6 +194,7 @@ async function setGame(status, notify) {
     venue: $('#g-venue').value,
     note: $('#g-note').value,
     audience: $('#g-audience').value,
+    minutes: $('#g-minutes').value ? Number($('#g-minutes').value) : undefined,
   };
   try {
     if (notify) {
@@ -267,15 +271,23 @@ function shareWhatsApp(text) {
   window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(text), '_blank', 'noopener');
 }
 
+const DURATION = { 60: '1 hour', 90: '1 hour 30 mins', 120: '2 hours' };
+
 function whatsappText(kind) {
   const { game, counts, settings } = data;
   const when = `${prettyDate(game.date)}, ${game.kickoffLabel}${game.venue ? ' at ' + game.venue : ''}`;
   const link = `${location.origin}/`;
   if (kind === 'status' && game.status === 'confirmed') {
-    return `✅ Brethren FC: game confirmed for ${when}.\n${counts.in} in so far.` +
-      (settings.pay_details ? `\nThose who are in, please pay ${naira(settings.match_fee)} into ${settings.pay_details}.` : '') +
-      (settings.map_link ? `\nDirections: ${settings.map_link}` : '') +
-      `\nNot voted yet? ${link}`;
+    const minutes = game.minutes || (counts.in >= Number(settings.min_players_90 || 16) ? 90 : 60);
+    return [
+      `Game hereby confirmed with ${counts.in} players for ${DURATION[minutes]}.`, '',
+      `Time - ${game.kickoffLabel}`, '',
+      Number(settings.match_fee) ? `Amount - ${naira(settings.match_fee)}` : null, '',
+      game.venue ? `Venue - ${game.venue}` : null,
+      settings.pay_details || null,
+      settings.map_link ? `\nDirections: ${settings.map_link}` : null,
+      game.note ? `\n${game.note}` : null,
+    ].filter((x) => x !== null).join('\n').replace(/\n{3,}/g, '\n\n');
   }
   if (kind === 'status' && game.status === 'cancelled') {
     return `❌ Brethren FC: no game on ${prettyDate(game.date)}.${game.note ? ' ' + game.note : ''}`;
@@ -349,12 +361,14 @@ function renderDashboard() {
   pill.textContent = { open: 'Voting open', confirmed: 'Confirmed', cancelled: 'Cancelled' }[g.status];
   const r = d.reach;
   const pushPct = r.players ? Math.round((r.with_push / r.players) * 100) : 0;
-  const need = Math.max(0, d.settings.min_players - d.counts.in);
+  const min60 = d.settings.min_players, min90 = d.settings.min_players_90;
+  const need = d.counts.in < min60 ? [min60 - d.counts.in, 'for 1 hour']
+    : d.counts.in < min90 ? [min90 - d.counts.in, 'for 1 hour 30'] : null;
   $('#d-tiles').innerHTML = [
     tile(d.counts.in, `In${d.counts.guestsIn ? ` (incl. ${d.counts.guestsIn} guests)` : ''}`),
     tile(d.counts.maybe, 'Maybe'),
     tile(d.notVoted.length, 'Not voted'),
-    tile(need ? `${need} more` : '✓', need ? `needed for ${d.settings.min_players}` : `Minimum ${d.settings.min_players} reached`),
+    tile(need ? `${need[0]} more` : '✓', need ? `needed ${need[1]}${d.counts.in >= min60 ? ' (1 hour is on)' : ''}` : `Enough for 1 hour 30 (${min90}+)`),
     tile(`${pushPct}%`, `${r.with_push} of ${r.players} players get notifications`),
     tile(r.players, `Players (${r.members || 0} members, ${r.guests || 0} guests${r.new_week ? `, ${r.new_week} new this week` : ''})`),
   ].join('');
@@ -398,6 +412,13 @@ function renderDashboard() {
       <div><b class="small">Most appearances</b><ul class="mini-list">${se.top.map((p) => `<li><span>${esc(p.name)}</span><b>${p.played}</b></li>`).join('') || '<li class="muted">No attendance yet</li>'}</ul></div>
       <div><b class="small">Most no-shows</b><ul class="mini-list">${se.noShows.map((p) => `<li><span>${esc(p.name)}</span><b>${p.no_shows}</b></li>`).join('') || '<li class="muted">None 🎉</li>'}</ul></div>
     </div>`;
+
+  const o = d.owes;
+  $('#d-owe-total').textContent = o.total ? `(${naira(o.total)})` : '';
+  $('#d-owes').innerHTML = o.players.length
+    ? o.players.map((p) => `<li><span>${esc(p.name)} <span class="muted small">${p.games.map((g) => shortDate(g.date) + (g.guests ? ` +${g.guests}` : '')).join(', ')}</span></span><b>${naira(p.total)}</b></li>`).join('')
+    : '<li class="muted">Everyone is paid up 🎉</li>';
+  $('#d-owes-wa').classList.toggle('hidden', !o.players.length);
 
   $('#d-nv-count').textContent = `(${d.notVoted.length})`;
   $('#d-notvoted').innerHTML = d.notVoted.length ? d.notVoted.map((p) => esc(p.name) + (p.push ? '' : ' 🔕')).join(', ') : 'Everyone has voted 🎉';
@@ -607,6 +628,7 @@ function renderSettings() {
   fillSelect($('#s-r2-hour'), hours, s.remind2_hour);
   fillSelect($('#s-final-hour'), hours, s.final_hour);
   $('#s-min').value = s.min_players;
+  $('#s-min90').value = s.min_players_90;
 
   const owner = data.who.role === 'owner';
   $('#admins-card').classList.toggle('hidden', !owner);
@@ -634,6 +656,7 @@ $('#s-save').addEventListener('click', async () => {
       remind2_hour: $('#s-r2-hour').value,
       final_hour: $('#s-final-hour').value,
       min_players: Number($('#s-min').value),
+      min_players_90: Number($('#s-min90').value),
     });
     toast('Settings saved.');
     await refresh();
@@ -674,7 +697,11 @@ document.addEventListener('click', async (e) => {
   const t = e.target.closest('button');
   if (!t) return;
   try {
-    if (t.id === 'more-btn') $('#more-modal').classList.remove('hidden');
+    if (t.id === 'd-owes-wa') {
+      const lines = dash.owes.players.map((p) => `${p.name}: ${naira(p.total)} (${p.games.map((g) => shortDate(g.date)).join(', ')})`);
+      shareWhatsApp(`💰 Brethren FC match fees still outstanding:\n${lines.join('\n')}` +
+        (data.settings.pay_details ? `\n\nPlease pay to: ${data.settings.pay_details}` : '') + '\nThank you!');
+    } else if (t.id === 'more-btn') $('#more-modal').classList.remove('hidden');
     else if (t.id === 'more-close') $('#more-modal').classList.add('hidden');
     else if (t.dataset.tab) selectTab(t.dataset.tab);
     else if (t.dataset.pay) {

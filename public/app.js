@@ -126,11 +126,18 @@ function render() {
   $('#n-out').textContent = c.out;
   $('#n-in-guests').textContent = c.guestsIn ? `+${c.guestsIn}` : '';
   const min = g.minPlayers || 12;
-  const pct = Math.min(c.in / min, 1);
+  const min90 = Math.max(g.minPlayers90 || 16, min);
+  const target = c.in < min ? min : min90;
+  const pct = Math.min(c.in / target, 1);
   $('#meter-fill').style.width = `${Math.max(pct * 100, c.in ? 4 : 0)}%`;
   $('#meter-fill').classList.toggle('full', c.in >= min);
-  $('#meter-text').textContent = c.in >= min ? 'Enough players to play' : `${min - c.in} more needed`;
-  $('#meter-min').textContent = `${c.in} / ${min}`;
+  const LEN = { 60: '1 hour', 90: '1 hour 30', 120: '2 hours' };
+  $('#meter-text').textContent = g.minutes ? `Pitch booked for ${LEN[g.minutes] || g.minutes + ' mins'}`
+    : c.in < min ? `${min - c.in} more for 1 hour`
+    : c.in < min90 ? `1 hour is on · ${min90 - c.in} more for 1 hour 30`
+    : 'Enough for 1 hour 30';
+  $('#meter-min').textContent = `${c.in} / ${target}`;
+  $('#pitch-note').textContent = `${min} In by ${g.voteDeadline || '2pm'} Sunday books 1 hour, ${min90} books 1 hour 30. Final confirmation of the match depends on pitch availability at the time of booking.`;
 
   // vote
   const cancelled = g.status === 'cancelled';

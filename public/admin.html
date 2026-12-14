@@ -84,6 +84,12 @@
           <button class="link small" data-table="c-money">Show as table</button>
           <div class="hidden" id="c-money-table"></div>
         </div>
+        <div class="card">
+          <h2>Who owes <span class="muted" id="d-owe-total"></span></h2>
+          <p class="muted small">Match fees not yet marked paid in the last few confirmed matches. Before a match it counts everyone who is In; after it, only those ticked as played on Match day. Guests are added to the player who brought them.</p>
+          <ul class="mini-list owes" id="d-owes"></ul>
+          <button class="secondary" id="d-owes-wa" style="margin-top:12px">Send reminder on WhatsApp</button>
+        </div>
         <div class="card"><h2 id="d-season-h">Season</h2><div id="d-season"></div></div>
         <div class="card">
           <h2>Not voted yet <span class="muted" id="d-nv-count"></span></h2>
@@ -136,6 +142,13 @@
           </div>
           <label for="g-note">Extra note <span class="muted">(optional, added to the message)</span></label>
           <input id="g-note" type="text" maxlength="200" placeholder="e.g. Bring both bibs">
+          <label for="g-minutes">Pitch booked for</label>
+          <select id="g-minutes">
+            <option value="">Based on headcount</option>
+            <option value="60">1 hour</option>
+            <option value="90">1 hour 30 mins</option>
+            <option value="120">2 hours</option>
+          </select>
           <label for="g-audience">Send push to</label>
           <select id="g-audience">
             <option value="all">Everyone signed up</option>
@@ -270,9 +283,11 @@
           </div>
           <label>Final check on Sunday</label>
           <select id="s-final-hour"></select>
-          <label for="s-min">Minimum players to play</label>
-          <input id="s-min" type="number" min="2" max="40">
-          <p class="muted small">At the final check voting closes. If at least this many are In, players hear that the pitch is being booked and admin phones get “Book the pitch, then confirm”. If not, players get a “we need X more” push and admins get an alert to decide. The match is only confirmed when an admin taps Confirm.</p>
+          <div class="grid2">
+            <div><label for="s-min">Players for 1 hour</label><input id="s-min" type="number" min="2" max="40"></div>
+            <div><label for="s-min90">Players for 1 hour 30</label><input id="s-min90" type="number" min="2" max="60"></div>
+          </div>
+          <p class="muted small">At the final check voting closes. If at least the 1-hour number are In, players hear that the pitch is being booked and admin phones get “Book the pitch, then confirm”. If not, players get a “we need X more” push and admins get an alert to decide. The match is only confirmed when an admin taps Confirm.</p>
         </div>
         <button id="s-save">Save settings</button>
 
