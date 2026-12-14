@@ -138,16 +138,24 @@ function render() {
   $('#cancelled-card').classList.toggle('hidden', !cancelled);
   if (cancelled) $('#cancel-note').textContent = g.note || "The admins have cancelled this week's match. See you next week.";
   $('#vote-prompt').textContent = s.me.vote ? 'Your answer' : 'Are you playing?';
-  $('#game-note').textContent = cancelled ? '' : (g.note || (s.me.vote ? 'You can change it any time before kick-off.' : ''));
+  const closed = !!g.votingClosed;
+  const deadline = `${g.voteDeadline || '2pm'} Sunday`;
+  const hint = closed
+    ? `Voting closed at ${deadline}. Message an admin if your plans change.`
+    : (s.me.vote ? `You can change it until ${deadline}.` : `Please answer by ${deadline}.`);
+  $('#game-note').textContent = cancelled ? '' : [g.note, hint].filter(Boolean).join(' ');
+  if (closed) $('#vote-prompt').textContent = s.me.vote ? 'Your answer' : 'Voting closed';
+  for (const b of $$('.vote-btns button, #guests-row button')) b.classList.toggle('locked', closed);
   for (const b of $$('.vote-btns button')) {
+    b.disabled = closed;
     const on = b.dataset.choice === s.me.vote;
     b.classList.toggle('active', on);
     b.setAttribute('aria-pressed', on);
   }
   $('#guests-row').classList.toggle('hidden', !['in', 'maybe'].includes(s.me.vote));
   $('#guests-n').textContent = s.me.guests || 0;
-  $('#guests-minus').disabled = !s.me.guests;
-  $('#guests-plus').disabled = (s.me.guests || 0) >= 5;
+  $('#guests-minus').disabled = closed || !s.me.guests;
+  $('#guests-plus').disabled = closed || (s.me.guests || 0) >= 5;
 
   // payment
   const pay = s.payment;
@@ -255,7 +263,7 @@ async function vote(choice, guests) {
   } catch (err) {
     toast(err.message);
   } finally {
-    for (const b of $$('.vote-btns button')) b.disabled = false;
+    for (const b of $$('.vote-btns button')) b.disabled = !!state?.game?.votingClosed;
   }
 }
 

@@ -408,9 +408,15 @@ async function apiState(request, env) {
     pushDevices = c?.n || 0;
     await env.DB.prepare('UPDATE players SET last_seen = ? WHERE id = ?').bind(nowIso(), me.id).run();
   }
-  const minPlayers = Number((await getSettings(env)).min_players) || 12;
+  const settings = await getSettings(env);
+  const minPlayers = Number(settings.min_players) || 12;
+  const finalHour = Number(settings.final_hour);
   return json({
-    game: { ...game, kickoffLabel: prettyTime(game.kickoff), minPlayers },
+    game: {
+      ...game, kickoffLabel: prettyTime(game.kickoff), minPlayers,
+      voteDeadline: prettyTime(`${String(finalHour).padStart(2, '0')}:00`),
+      votingClosed: votingClosed(game.date, finalHour),
+    },
     counts,
     names: me ? names : null, // only signed-up players see who's coming
     me: me ? { name: me.name, kind: me.kind, vote: myVote, guests: myGuests, pushDevices } : null,
@@ -535,12 +541,24 @@ async function apiJoinVerify(request, env) {
   return finishJoin(env, { name: req.name, phone: req.phone, kind: req.kind, invitedBy: req.invited_by }, true);
 }
 
+// Players can change their answer until the final check on match day
+// (the "final_hour" setting, 2pm by default). After that only admins can.
+function votingClosed(gameDate, finalHour, nowMs = Date.now()) {
+  if (!Number.isFinite(finalHour)) return false;
+  const [y, m, d] = gameDate.split('-').map(Number);
+  return nowMs >= Date.UTC(y, m - 1, d, finalHour) - LAGOS_OFFSET_MS;
+}
+
 async function apiVote(request, env, ctx) {
   const me = await requirePlayer(request, env);
   const { choice, guests } = await readJson(request);
   if (!CHOICES.includes(choice)) throw new HttpError(400, 'Invalid vote.');
   const game = await getGame(env);
   if (game.status === 'cancelled') throw new HttpError(409, 'This game has been cancelled.');
+  const finalHour = Number((await getSettings(env)).final_hour);
+  if (votingClosed(game.date, finalHour)) {
+    throw new HttpError(409, `Voting closed at ${prettyTime(`${String(finalHour).padStart(2, '0')}:00`)} on Sunday. Message an admin if your plans have changed.`);
+  }
   const prev = await env.DB.prepare('SELECT choice, guests FROM votes WHERE game_date = ? AND player_id = ?').bind(game.date, me.id).first();
   let g = guests === undefined ? prev?.guests || 0 : Math.trunc(Number(guests)) || 0;
   g = choice === 'out' ? 0 : Math.max(0, Math.min(MAX_GUESTS, g));

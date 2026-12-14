@@ -367,3 +367,6 @@ td button { width: auto; min-height: 38px; padding: 6px 12px; font-size: .85rem;
   #p-table td:last-child button { min-height: 38px; padding: 6px 12px; font-size: .85rem; }
   #p-table select { min-height: 38px; padding-top: 4px; padding-bottom: 4px; }
 }
+/* after the 2pm deadline: keep the chosen answer clearly visible, dim the rest */
+.vote-btns button.locked:disabled { opacity: 1; }
+.vote-btns button.locked:not(.active) { opacity: .45; }

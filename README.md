@@ -33,6 +33,7 @@ Runs free on Cloudflare: one Worker serves the pages and API, a D1 database stor
 - Saturday 3pm: "Sunday match: are you in?" to everyone who hasn't voted.
 - Sunday 9am: second reminder to everyone who still hasn't voted.
 - Sunday 2pm final check: if the game is still undecided and at least the minimum number (default 12, two teams of six) are In, it's confirmed automatically and everyone who isn't Out gets the confirmation with the payment details. If not, players who haven't said Out get "we need X more", and admin phones get "decide today's game".
+- Voting closes at the final check (2pm Sunday by default, follows the "final check" setting). After that players can't change their answer in the app; admins can still change anyone's vote on the Players tab.
 - Any time someone changes from In or Maybe to Out, admin phones get an alert.
 - Admin phones opt in from Settings → "Turn on admin alerts".
 
