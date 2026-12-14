@@ -35,13 +35,68 @@
 
     <section id="panel" class="hidden">
       <nav class="admin-tabs" id="tabs">
-        <button data-tab="game" data-roles="owner admin">Game</button>
+        <button data-tab="dash" data-roles="owner admin accountant">Dashboard</button>
+        <button data-tab="game" data-roles="owner admin">Match</button>
         <button data-tab="players" data-roles="owner admin accountant">Players</button>
         <button data-tab="payments" data-roles="owner admin accountant">Match day</button>
         <button data-tab="history" data-roles="owner admin accountant">History</button>
         <button data-tab="announce" data-roles="owner admin">Announce</button>
+        <button data-tab="activity" data-roles="owner admin">Activity</button>
         <button data-tab="settings" data-roles="owner admin">Settings</button>
       </nav>
+
+      <!-- DASHBOARD -->
+      <div data-pane="dash">
+        <div class="card">
+          <div class="row" style="align-items:flex-start">
+            <div>
+              <div class="muted">Next match</div>
+              <div class="game-date" id="d-date"></div>
+              <span class="status-pill" id="d-status"></span>
+            </div>
+            <button class="secondary" id="d-goto-match" style="flex:0 0 auto;width:auto" data-roles="owner admin">Confirm / cancel</button>
+          </div>
+          <div class="tiles" id="d-tiles"></div>
+        </div>
+        <div class="card"><h2>Money for this match</h2><div id="d-money"></div></div>
+        <div class="card">
+          <h2>Headcount per match</h2>
+          <p class="muted small">Players voting In, including their guests. The dashed line is the minimum to play.</p>
+          <div class="chart" id="c-heads"></div>
+          <button class="link small" data-table="c-heads">Show as table</button>
+          <div class="hidden" id="c-heads-table"></div>
+        </div>
+        <div class="card">
+          <h2>Match fees collected</h2>
+          <p class="muted small">Recorded on Match day. The dashed line is the cost of a 1-hour pitch booking.</p>
+          <div class="chart" id="c-money"></div>
+          <button class="link small" data-table="c-money">Show as table</button>
+          <div class="hidden" id="c-money-table"></div>
+        </div>
+        <div class="card"><h2 id="d-season-h">Season</h2><div id="d-season"></div></div>
+        <div class="card">
+          <h2>Not voted yet <span class="muted" id="d-nv-count"></span></h2>
+          <p class="muted small">🔕 = no notifications, so they'll only see a WhatsApp message.</p>
+          <div id="d-notvoted" class="names"></div>
+          <button class="secondary" id="d-whatsapp" style="margin-top:10px">Share vote reminder on WhatsApp</button>
+        </div>
+        <div class="card" id="d-activity-card"><h2>Recent admin activity</h2><div id="d-activity"></div>
+          <button class="link small" data-goto="activity">See all activity</button></div>
+      </div>
+
+      <!-- ACTIVITY -->
+      <div data-pane="activity" class="hidden">
+        <div class="card">
+          <h2>Activity log</h2>
+          <p class="muted small">Every admin action and every automatic reminder, newest first.</p>
+          <div id="act-log"></div>
+          <button class="link" id="act-more">Load older</button>
+        </div>
+        <div class="card">
+          <h2>Notifications sent</h2>
+          <div id="act-notes"></div>
+        </div>
+      </div>
 
       <!-- GAME -->
       <div data-pane="game">
@@ -92,8 +147,18 @@
       <div data-pane="players" class="hidden">
         <div class="card">
           <h2>Players <span class="muted" id="p-count"></span></h2>
+          <input id="p-search" type="search" placeholder="Search by name or phone" style="margin:8px 0">
+          <div class="filter-row" id="p-filters">
+            <button data-filter="all" class="active">All</button>
+            <button data-filter="member">Members</button>
+            <button data-filter="guest">Guests</button>
+            <button data-filter="novote">Not voted</button>
+            <button data-filter="nopush">No notifications</button>
+            <button data-filter="unverified">Unverified</button>
+          </div>
           <p class="muted small">🔔 = notifications on · ✔︎ = phone verified. You can record a vote for someone who replied on WhatsApp.</p>
           <div style="overflow-x:auto"><table id="p-table"></table></div>
+          <button class="secondary" id="p-csv" style="margin-top:10px">Download players (CSV)</button>
         </div>
         <div class="card">
           <h2>Not getting notifications</h2>
@@ -130,6 +195,7 @@
         <div class="card">
           <h2>Past games</h2>
           <div style="overflow-x:auto"><table id="h-games"></table></div>
+          <button class="secondary" id="h-csv" style="margin-top:10px">Download attendance (CSV)</button>
         </div>
       </div>
 
@@ -237,6 +303,16 @@
       </div>
     </div>
   </div>
+  <div id="edit-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="em-head">
+    <div class="modal-box">
+      <h2 id="em-head">Edit player</h2>
+      <label for="em-name">Name</label><input id="em-name" type="text" maxlength="40">
+      <label for="em-phone">Phone</label><input id="em-phone" type="tel">
+      <div class="error" id="em-error"></div>
+      <div class="row" style="margin-top:14px"><button class="secondary" id="em-cancel">Cancel</button><button id="em-save">Save</button></div>
+    </div>
+  </div>
+  <div id="chart-tip" class="chart-tip hidden"></div>
   <script src="/admin.js" type="module"></script>
 </body>
 </html>

@@ -6,7 +6,9 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 
 let pin = sessionStorage.getItem(PIN_KEY) || '';
 let data = null;
-let tab = 'game';
+let tab = 'dash';
+let dash = null;
+let pFilter = 'all';
 
 async function api(path, body) {
   const res = await fetch(path, {
@@ -87,7 +89,8 @@ async function refresh() {
   $('#logout').classList.remove('hidden');
   $('#who').textContent = data.who.role === 'owner' ? 'Owner' : `${data.who.name} · ${data.who.role}`;
   for (const b of $$('#tabs button')) b.classList.toggle('hidden', !b.dataset.roles.split(' ').includes(data.who.role));
-  if (data.who.role === 'accountant' && !['players', 'payments'].includes(tab)) tab = 'payments';
+  if (data.who.role === 'accountant' && !['dash', 'players', 'payments', 'history'].includes(tab)) tab = 'dash';
+  for (const el of $$('[data-roles]:not(#tabs button)')) el.classList.toggle('hidden', !el.dataset.roles.split(' ').includes(data.who.role));
   render();
 }
 
@@ -99,6 +102,8 @@ function selectTab(t) {
 function render() {
   for (const b of $$('#tabs button')) b.classList.toggle('active', b.dataset.tab === tab);
   for (const p of $$('[data-pane]')) p.classList.toggle('hidden', p.dataset.pane !== tab);
+  if (tab === 'dash') loadDashboard();
+  if (tab === 'activity') loadActivity();
   if (tab === 'game') renderGame();
   if (tab === 'players') renderPlayers();
   if (tab === 'payments') loadPayments();
@@ -187,8 +192,18 @@ $('#g-save').addEventListener('click', () => setGame(data.game.status, false));
 // ---------- players ----------
 function renderPlayers() {
   const canEdit = data.who.role !== 'accountant';
-  const ps = data.players;
-  $('#p-count').textContent = `(${ps.length}: ${ps.filter((p) => p.kind === 'member').length} members, ${ps.filter((p) => p.kind === 'guest').length} guests)`;
+  const all = data.players;
+  const q = ($('#p-search').value || '').trim().toLowerCase();
+  const ps = all.filter((p) => {
+    if (q && !(p.name.toLowerCase().includes(q) || (p.phone || '').includes(q.replace(/\D/g, '') || '###'))) return false;
+    if (pFilter === 'member') return p.kind === 'member';
+    if (pFilter === 'guest') return p.kind === 'guest';
+    if (pFilter === 'novote') return !p.vote;
+    if (pFilter === 'nopush') return !p.devices;
+    if (pFilter === 'unverified') return !p.verified;
+    return true;
+  });
+  $('#p-count').textContent = `(${all.length}: ${all.filter((p) => p.kind === 'member').length} members, ${all.filter((p) => p.kind === 'guest').length} guests)` + (ps.length !== all.length ? ` · showing ${ps.length}` : '');
   const rows = ps.map((p) => {
     const voteSel = canEdit
       ? `<select data-vote="${p.id}"><option value="">–</option>${['in', 'maybe', 'out'].map((c) => `<option ${p.vote === c ? 'selected' : ''} value="${c}">${c}</option>`).join('')}</select>`
@@ -201,11 +216,11 @@ function renderPlayers() {
     return `<tr>
       <td><b>${esc(p.name)}</b> ${p.devices ? '🔔' : ''}${p.verified ? ' ✔︎' : ''}${phone}${invited}</td>
       <td>${voteSel}${p.guests && p.vote !== 'out' ? ` <b>+${p.guests}</b>` : ''}</td><td>${kindSel}</td>
-      ${canEdit ? `<td><button class="secondary" data-del="${p.id}" data-name="${esc(p.name)}">Remove</button></td>` : ''}
+      ${canEdit ? `<td style="white-space:nowrap"><button class="secondary" data-edit="${p.id}">Edit</button> <button class="secondary" data-del="${p.id}" data-name="${esc(p.name)}">Remove</button></td>` : ''}
     </tr>`;
   }).join('');
   $('#p-table').innerHTML = `<tr><th>Name</th><th>Sunday</th><th>Type</th>${canEdit ? '<th></th>' : ''}</tr>${rows}`;
-  const nopush = ps.filter((p) => !p.devices);
+  const nopush = all.filter((p) => !p.devices);
   $('#p-nopush').innerHTML = nopush.length ? nopush.map((p) => esc(p.name)).join(', ') : 'Everyone has notifications on 🎉';
 }
 
@@ -291,6 +306,241 @@ async function loadHistory() {
       </tr>`).join('');
   } catch (err) { toast(err.message); }
 }
+
+// ---------- dashboard ----------
+async function loadDashboard() {
+  try {
+    dash = await api('/api/admin/dashboard');
+    renderDashboard();
+  } catch (err) { toast(err.message); }
+}
+
+function tile(value, label) {
+  return `<div class="tile"><b>${value}</b><span>${label}</span></div>`;
+}
+
+function renderDashboard() {
+  const d = dash;
+  const g = d.game;
+  $('#d-date').textContent = `${new Date(g.date + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })} · ${g.kickoffLabel}${g.venue ? ' · ' + g.venue : ''}`;
+  const pill = $('#d-status');
+  pill.className = `status-pill status-${g.status}`;
+  pill.textContent = { open: 'Voting open', confirmed: 'Confirmed', cancelled: 'Cancelled' }[g.status];
+  const r = d.reach;
+  const pushPct = r.players ? Math.round((r.with_push / r.players) * 100) : 0;
+  const need = Math.max(0, d.settings.min_players - d.counts.in);
+  $('#d-tiles').innerHTML = [
+    tile(d.counts.in, `In${d.counts.guestsIn ? ` (incl. ${d.counts.guestsIn} guests)` : ''}`),
+    tile(d.counts.maybe, 'Maybe'),
+    tile(d.notVoted.length, 'Not voted'),
+    tile(need ? `${need} more` : '✓', need ? `needed for ${d.settings.min_players}` : `Minimum ${d.settings.min_players} reached`),
+    tile(`${pushPct}%`, `${r.with_push} of ${r.players} players get notifications`),
+    tile(r.players, `Players (${r.members || 0} members, ${r.guests || 0} guests${r.new_week ? `, ${r.new_week} new this week` : ''})`),
+  ].join('');
+
+  // money (reuses the same maths as the Match tab)
+  const fee = d.settings.match_fee, perHour = d.settings.pitch_per_hour;
+  const low = d.counts.in * fee, high = (d.counts.in + d.counts.maybe) * fee;
+  let m = `<div class="tiles" style="margin-top:0">${tile(naira(low), `from ${d.counts.in} In at ${naira(fee)}`)}${tile(naira(high), 'if Maybes come too')}</div>`;
+  if (perHour) {
+    m += '<table style="margin-top:10px"><tr><th>Session</th><th>Pitch cost</th><th>Players needed</th><th></th></tr>';
+    for (const hours of [1, 1.5, 2]) {
+      const cost = perHour * hours;
+      const verdict = low >= cost ? '<span class="chip in">✓ Covered</span>'
+        : high >= cost ? '<span class="chip maybe">If Maybes pay</span>'
+        : `<span class="chip out">✗ Short ${naira(cost - low)}</span>`;
+      m += `<tr><td>${hours === 1 ? '1 hour' : hours + ' hours'}</td><td>${naira(cost)}</td><td>${fee ? Math.ceil(cost / fee) : '–'}</td><td>${verdict}</td></tr>`;
+    }
+    m += '</table>';
+  } else {
+    m += '<p class="muted small">Add the pitch price per hour in Settings to compare against session lengths.</p>';
+  }
+  $('#d-money').innerHTML = m;
+
+  const t = d.trend;
+  columnChart('#c-heads', t.map((x) => ({
+    label: shortDate(x.date), value: x.heads_in,
+    tip: `<b>${prettyDate(x.date)}</b><br>${x.heads_in} In (with guests)<br>${x.played} marked played${x.status === 'cancelled' ? '<br>Cancelled' : ''}`,
+  })), { ref: d.settings.min_players, refLabel: `Min ${d.settings.min_players}` });
+  tableView('#c-heads-table', ['Match', 'In (with guests)', 'Played', 'Status'], t.map((x) => [prettyDate(x.date), x.heads_in, x.played, x.status || 'open']));
+  columnChart('#c-money', t.map((x) => ({
+    label: shortDate(x.date), value: x.collected, fmt: compactNaira,
+    tip: `<b>${prettyDate(x.date)}</b><br>${naira(x.collected)} collected<br>${x.played} played`,
+  })), { ref: perHour || null, refLabel: perHour ? `1h ${compactNaira(perHour)}` : '', fmt: compactNaira });
+  tableView('#c-money-table', ['Match', 'Collected', 'Played'], t.map((x) => [prettyDate(x.date), naira(x.collected), x.played]));
+
+  const se = d.season;
+  $('#d-season-h').textContent = `${se.year} season`;
+  const avg = se.games ? (se.appearances / se.games).toFixed(1) : '–';
+  $('#d-season').innerHTML = `<div class="tiles" style="margin-top:0">${tile(se.games, 'matches with attendance')}${tile(avg, 'average turnout')}${tile(naira(se.collected), 'fees collected')}${tile(se.cancelled, 'cancelled')}</div>
+    <div class="grid2" style="margin-top:12px">
+      <div><b class="small">Most appearances</b><ul class="mini-list">${se.top.map((p) => `<li><span>${esc(p.name)}</span><b>${p.played}</b></li>`).join('') || '<li class="muted">No attendance yet</li>'}</ul></div>
+      <div><b class="small">Most no-shows</b><ul class="mini-list">${se.noShows.map((p) => `<li><span>${esc(p.name)}</span><b>${p.no_shows}</b></li>`).join('') || '<li class="muted">None 🎉</li>'}</ul></div>
+    </div>`;
+
+  $('#d-nv-count').textContent = `(${d.notVoted.length})`;
+  $('#d-notvoted').innerHTML = d.notVoted.length ? d.notVoted.map((p) => esc(p.name) + (p.push ? '' : ' 🔕')).join(', ') : 'Everyone has voted 🎉';
+  $('#d-activity-card').classList.toggle('hidden', !d.activity.length && data.who.role === 'accountant');
+  $('#d-activity').innerHTML = d.activity.length ? d.activity.map(logRow).join('') : '<p class="muted small">Nothing yet.</p>';
+}
+
+const shortDate = (iso) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const compactNaira = (n) => (n >= 1000 ? '₦' + (n / 1000).toLocaleString('en-NG', { maximumFractionDigits: 1 }) + 'K' : naira(n));
+
+// Clean axis: a 1/2/5 x 10^n step with at most 5 gridlines.
+function niceScale(v) {
+  if (v <= 0) return { max: 4, step: 1 };
+  const raw = v / 4;
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].map((m) => m * p).find((x) => x >= raw);
+  return { max: step * Math.ceil(v / step), step };
+}
+
+// Single-series column chart: thin columns, rounded data-end, hairline grid,
+// optional dashed reference line, value on the last column, hover/tap tooltip.
+function columnChart(sel, points, { ref = null, refLabel = '', fmt = (n) => String(n) } = {}) {
+  const el = $(sel);
+  if (!points.length) { el.innerHTML = '<p class="muted small">No matches recorded yet.</p>'; return; }
+  const W = 560, H = 200, L = 40, R = ref ? 64 : 12, T = 18, B = 26;
+  const { max, step } = niceScale(Math.max(ref || 0, ...points.map((p) => p.value)));
+  const y = (v) => T + (H - T - B) * (1 - v / max);
+  const slot = (W - L - R) / points.length;
+  const bw = Math.min(24, slot * 0.6);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc($(sel).previousElementSibling?.textContent || '')}">`;
+  for (let v = 0; v <= max + 1e-9; v += step) {
+    const yy = y(v);
+    svg += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="#e8e8ec" stroke-width="1"/>`;
+    svg += `<text x="${L - 6}" y="${yy + 4}" text-anchor="end">${fmt(Math.round(v))}</text>`;
+  }
+  points.forEach((p, i) => {
+    const cx = L + slot * i + slot / 2, x = cx - bw / 2, top = y(p.value), base = y(0), h = Math.max(0, base - top);
+    const r = Math.min(4, h);
+    if (h > 0) svg += `<path d="M${x},${base} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${base} Z" fill="#c62828"/>`;
+    if (i === points.length - 1) svg += `<text class="val" x="${cx}" y="${top - 5}" text-anchor="middle">${fmt(p.value)}</text>`;
+    if (points.length <= 12) svg += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${esc(p.label)}</text>`;
+    svg += `<rect class="hit" data-i="${i}" x="${L + slot * i}" y="${T}" width="${slot}" height="${H - T - B}" fill="transparent"/>`;
+  });
+  if (ref) {
+    const yy = y(ref);
+    svg += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="#5d6b64" stroke-width="1.5" stroke-dasharray="6 4" pointer-events="none"/>`;
+    svg += `<text x="${W - R + 6}" y="${yy + 4}" text-anchor="start" pointer-events="none">${esc(refLabel)}</text>`;
+  }
+  svg += '</svg>';
+  el.innerHTML = svg;
+  const tip = $('#chart-tip');
+  const show = (e) => {
+    const i = e.target.dataset?.i;
+    if (i === undefined) return;
+    tip.innerHTML = points[i].tip;
+    tip.classList.remove('hidden');
+    const px = (e.clientX ?? 0) + 12, py = (e.clientY ?? 0) - 10;
+    tip.style.left = Math.min(px, window.innerWidth - 230) + 'px';
+    tip.style.top = Math.max(8, py - tip.offsetHeight) + 'px';
+  };
+  el.querySelectorAll('.hit').forEach((h) => {
+    h.addEventListener('pointerenter', show);
+    h.addEventListener('pointermove', show);
+    h.addEventListener('pointerdown', show);
+    h.addEventListener('pointerleave', () => tip.classList.add('hidden'));
+  });
+}
+
+function tableView(sel, head, rows) {
+  $(sel).innerHTML = `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`;
+}
+
+function logRow(a) {
+  const when = new Date(a.ts).toLocaleString('en-GB', { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  return `<div class="log-row"><time>${when}</time><br><span class="${a.role === 'system' ? 'sys' : 'who'}">${esc(a.admin)}</span> ${esc(a.action)}${a.detail ? `<div class="muted small">${esc(a.detail)}</div>` : ''}</div>`;
+}
+
+// ---------- activity ----------
+let oldestLog = null;
+async function loadActivity(more = false) {
+  try {
+    const r = await api('/api/admin/audit' + (more && oldestLog ? `?before=${oldestLog}` : ''));
+    if (r.log.length) oldestLog = r.log[r.log.length - 1].id;
+    const html = r.log.map(logRow).join('');
+    $('#act-log').innerHTML = more ? $('#act-log').innerHTML + html : (html || '<p class="muted small">Nothing yet.</p>');
+    $('#act-more').classList.toggle('hidden', r.log.length < 100);
+    const aud = { all: 'everyone', in_maybe: 'In + Maybe', in: 'In', not_voted: 'not voted', not_out: 'everyone not Out' };
+    $('#act-notes').innerHTML = r.announcements.length ? r.announcements.map((a) => `<div class="announce"><b>${esc(a.title)}</b>${esc(a.body)}<br><time>${new Date(a.created_at).toLocaleString('en-GB', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' })} · to ${aud[a.audience] || a.audience} · ${a.sent} delivered</time></div>`).join('') : '<p class="muted small">Nothing sent yet.</p>';
+  } catch (err) { toast(err.message); }
+}
+$('#act-more').addEventListener('click', () => loadActivity(true));
+
+// ---------- CSV ----------
+function downloadCsv(name, head, rows) {
+  const cell = (v) => {
+    let t = String(v ?? '');
+    if (/^[=+\-@]/.test(t)) t = "'" + t; // stop spreadsheet formulas
+    return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const csv = [head, ...rows].map((r) => r.map(cell).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+$('#p-csv').addEventListener('click', () => {
+  const showPhone = data.who.role !== 'accountant';
+  downloadCsv('brethren-fc-players.csv',
+    ['Name', ...(showPhone ? ['Phone'] : []), 'Type', 'Invited by', 'Verified', 'Notifications', 'This Sunday', 'Guests', 'Joined'],
+    data.players.map((p) => [p.name, ...(showPhone ? ['+' + p.phone] : []), p.kind, p.invited_by || '', p.verified ? 'yes' : 'no', p.devices ? 'on' : 'off', p.vote || '', p.guests || 0, (p.created_at || '').slice(0, 10)]));
+});
+
+$('#h-csv').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/admin/history');
+    downloadCsv('brethren-fc-attendance.csv',
+      ['Player', 'Type', 'Played', 'No-shows', 'Voted In', 'Maybe', 'Out', 'Guests brought', 'Paid total (NGN)', 'Last played'],
+      r.players.map((p) => [p.name, p.kind, p.played, p.no_shows, p.voted_in, p.voted_maybe, p.voted_out, p.guests_brought, p.paid_total, p.last_played || '']));
+  } catch (err) { toast(err.message); }
+});
+
+// ---------- player search / filter / edit ----------
+$('#p-search').addEventListener('input', () => renderPlayers());
+$('#p-filters').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-filter]');
+  if (!b) return;
+  pFilter = b.dataset.filter;
+  for (const x of $$('#p-filters button')) x.classList.toggle('active', x === b);
+  renderPlayers();
+});
+
+let editingId = null;
+function openEdit(id) {
+  const p = data.players.find((x) => x.id === id);
+  if (!p) return;
+  editingId = id;
+  $('#em-name').value = p.name;
+  $('#em-phone').value = p.phone ? '+' + p.phone : '';
+  $('#em-error').textContent = '';
+  $('#edit-modal').classList.remove('hidden');
+}
+$('#em-cancel').addEventListener('click', () => $('#edit-modal').classList.add('hidden'));
+$('#em-save').addEventListener('click', async () => {
+  try {
+    await api('/api/admin/player', { id: editingId, action: 'edit', name: $('#em-name').value, phone: $('#em-phone').value });
+    $('#edit-modal').classList.add('hidden');
+    toast('Player updated.');
+    await refresh();
+  } catch (err) { $('#em-error').textContent = err.message; }
+});
+
+$('#d-goto-match').addEventListener('click', () => selectTab('game'));
+$('#d-whatsapp').addEventListener('click', () => shareWhatsApp(whatsappText('vote')));
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-table],[data-goto]');
+  if (!t) return;
+  if (t.dataset.goto) { selectTab(t.dataset.goto); return; }
+  const box = $(`#${t.dataset.table}-table`);
+  box.classList.toggle('hidden');
+  t.textContent = box.classList.contains('hidden') ? 'Show as table' : 'Hide table';
+});
+setInterval(() => { if (!document.hidden && data && tab === 'dash') loadDashboard(); }, 30000);
 
 // ---------- announce ----------
 function renderAnnounce() {
@@ -416,6 +666,8 @@ document.addEventListener('click', async (e) => {
       t.classList.toggle('on', on);
       await api('/api/admin/attend', { playerId: Number(t.dataset.attend), date: payDate, played: on });
       loadPayments();
+    } else if (t.dataset.edit) {
+      openEdit(Number(t.dataset.edit));
     } else if (t.dataset.del) {
       if (!confirm(`Remove ${t.dataset.name}? Their votes and notifications are deleted.`)) return;
       await api('/api/admin/player', { id: Number(t.dataset.del), action: 'delete' });

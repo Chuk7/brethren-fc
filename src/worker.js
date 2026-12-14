@@ -86,6 +86,13 @@ const SCHEMA = [
      recorded_by TEXT,
      recorded_at TEXT NOT NULL,
      PRIMARY KEY (game_date, player_id))`,
+  `CREATE TABLE IF NOT EXISTS audit_log (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     ts TEXT NOT NULL,
+     admin TEXT NOT NULL,
+     role TEXT NOT NULL,
+     action TEXT NOT NULL,
+     detail TEXT)`,
   `CREATE TABLE IF NOT EXISTS admin_fails (ip TEXT NOT NULL, ts INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS subs_player ON subs(player_id)`,
   `CREATE INDEX IF NOT EXISTS devices_player ON devices(player_id)`,
@@ -211,6 +218,21 @@ async function requirePlayer(request, env) {
 // admin (games, announcements, players, settings, payments),
 // accountant (payments, and read-only view of players and votes).
 const ROLES = ['admin', 'accountant'];
+
+// Records who did what on the admin side (and what the automatic jobs sent).
+async function audit(env, who, action, detail = '') {
+  try {
+    await env.DB.prepare('INSERT INTO audit_log (ts, admin, role, action, detail) VALUES (?, ?, ?, ?, ?)')
+      .bind(nowIso(), who.name, who.role, action, String(detail).slice(0, 500)).run();
+  } catch (e) {
+    console.log('audit failed', String(e));
+  }
+}
+const SYSTEM = { name: 'Automatic', role: 'system' };
+
+function pushSummary(p) {
+  return p ? `sent to ${p.sent}/${p.devices} devices` : 'no push';
+}
 
 async function hashPin(pin, salt) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${pin}`));
@@ -626,7 +648,7 @@ async function audienceSize(env, audience, gameDate) {
 }
 
 async function apiAdminGame(request, env) {
-  await requireAdmin(request, env);
+  const who = await requireAdmin(request, env);
   const body = await readJson(request);
   const game = await getGame(env);
   const status = ['open', 'confirmed', 'cancelled'].includes(body.status) ? body.status : game.status;
@@ -662,11 +684,17 @@ async function apiAdminGame(request, env) {
     await env.DB.prepare('INSERT INTO announcements (title, body, audience, created_at, sent) VALUES (?, ?, ?, ?, ?)')
       .bind(title, msg, audience, nowIso(), push.sent).run();
   }
+  if (status !== game.status || notify) {
+    await audit(env, who, status === 'confirmed' ? 'Confirmed match' : status === 'cancelled' ? 'Cancelled match' : 'Reopened voting',
+      `${game.date} ${prettyTime(kickoff)}${venue ? ' at ' + venue : ''}; ${pushSummary(push)}`);
+  } else {
+    await audit(env, who, 'Edited match details', `${game.date} ${prettyTime(kickoff)}${venue ? ' at ' + venue : ''}`);
+  }
   return json({ ok: true, push });
 }
 
 async function apiAdminAnnounce(request, env) {
-  await requireAdmin(request, env);
+  const who = await requireAdmin(request, env);
   const body = await readJson(request);
   const title = clean(body.title, 60) || 'Brethren Football Club';
   const text = String(body.body ?? '').trim().slice(0, 300);
@@ -676,15 +704,30 @@ async function apiAdminAnnounce(request, env) {
   const push = await pushToAudience(env, audience, { title, body: text, url: '/', topic: 'announce' });
   await env.DB.prepare('INSERT INTO announcements (title, body, audience, created_at, sent) VALUES (?, ?, ?, ?, ?)')
     .bind(title, text, audience, nowIso(), push.sent).run();
+  await audit(env, who, 'Sent announcement', `"${title}" to ${audience}; ${pushSummary(push)}`);
   return json({ ok: true, push });
 }
 
 async function apiAdminPlayer(request, env) {
-  await requireAdmin(request, env);
+  const who = await requireAdmin(request, env);
   const body = await readJson(request);
   const id = Number(body.id);
   if (!id) throw new HttpError(400, 'Missing player.');
+  const player = await env.DB.prepare('SELECT name FROM players WHERE id = ?').bind(id).first();
+  if (!player) throw new HttpError(404, 'Player not found.');
+  if (body.action === 'edit') {
+    const name = clean(body.name, 40);
+    const phone = normalisePhone(body.phone);
+    if (name.length < 2) throw new HttpError(400, 'Name is too short.');
+    if (!phone) throw new HttpError(400, 'Enter a valid phone number.');
+    const clash = await env.DB.prepare('SELECT id FROM players WHERE phone = ? AND id != ?').bind(phone, id).first();
+    if (clash) throw new HttpError(409, 'Another player already has that phone number.');
+    await env.DB.prepare('UPDATE players SET name = ?, phone = ? WHERE id = ?').bind(name, phone, id).run();
+    await audit(env, who, 'Edited player', `${player.name} → ${name}`);
+    return json({ ok: true });
+  }
   if (body.action === 'delete') {
+    await audit(env, who, 'Removed player', player.name);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM votes WHERE player_id = ?').bind(id),
       env.DB.prepare('DELETE FROM subs WHERE player_id = ?').bind(id),
@@ -695,9 +738,11 @@ async function apiAdminPlayer(request, env) {
     ]);
   } else if (body.kind === 'member' || body.kind === 'guest') {
     await env.DB.prepare('UPDATE players SET kind = ? WHERE id = ?').bind(body.kind, id).run();
+    await audit(env, who, 'Changed player type', `${player.name} → ${body.kind}`);
   } else if (CHOICES.includes(body.vote) || body.vote === null) {
     // Admin can record a vote for someone who replied on WhatsApp instead.
     const date = nextGameDate();
+    await audit(env, who, 'Recorded vote', `${player.name}: ${body.vote || 'cleared'} for ${date}`);
     if (body.vote === null) {
       await env.DB.prepare('DELETE FROM votes WHERE game_date = ? AND player_id = ?').bind(date, id).run();
     } else {
@@ -748,6 +793,8 @@ async function apiAdminPay(request, env) {
   const id = Number(body.playerId);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(body.date || '') ? body.date : null;
   if (!id || !date) throw new HttpError(400, 'Missing player or date.');
+  const pname = (await env.DB.prepare('SELECT name FROM players WHERE id = ?').bind(id).first())?.name || `#${id}`;
+  await audit(env, who, body.paid ? 'Marked paid' : 'Unmarked paid', `${pname}, ${date}`);
   if (body.paid) {
     const s = await getSettings(env);
     // Default: the fee for the player plus any guests they brought.
@@ -772,6 +819,8 @@ async function apiAdminAttend(request, env) {
   const id = Number(body.playerId);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(body.date || '') ? body.date : null;
   if (!id || !date) throw new HttpError(400, 'Missing player or date.');
+  const pname = (await env.DB.prepare('SELECT name FROM players WHERE id = ?').bind(id).first())?.name || `#${id}`;
+  await audit(env, who, body.played ? 'Marked played' : 'Unmarked played', `${pname}, ${date}`);
   if (body.played) {
     await env.DB.prepare('INSERT OR IGNORE INTO attendance (game_date, player_id, recorded_by, recorded_at) VALUES (?, ?, ?, ?)')
       .bind(date, id, who.name, nowIso()).run();
@@ -819,12 +868,101 @@ async function apiAdminHistory(request, env) {
   return json({ players, games });
 }
 
+// ----- dashboard -----
+
+async function apiAdminDashboard(request, env) {
+  const who = await requireAdmin(request, env, ['owner', 'admin', 'accountant']);
+  const game = await getGame(env);
+  const settings = await getSettings(env);
+  const { counts } = await headcount(env, game.date);
+  const year = game.date.slice(0, 4);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
+
+  const [reach, notVoted, trend, season, top, noShows, activity] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT COUNT(*) AS players,
+         SUM(kind = 'member') AS members, SUM(kind = 'guest') AS guests, SUM(verified) AS verified,
+         SUM(EXISTS (SELECT 1 FROM subs s WHERE s.player_id = p.id)) AS with_push,
+         (SELECT COUNT(*) FROM subs) AS devices,
+         SUM(created_at > ?) AS new_week
+       FROM players p`
+    ).bind(weekAgo),
+    env.DB.prepare(
+      `SELECT p.name, EXISTS (SELECT 1 FROM subs s WHERE s.player_id = p.id) AS push
+       FROM players p WHERE p.id NOT IN (SELECT player_id FROM votes WHERE game_date = ?)
+       ORDER BY p.name COLLATE NOCASE LIMIT 100`
+    ).bind(game.date),
+    env.DB.prepare(
+      `WITH d AS (SELECT game_date AS date FROM votes UNION SELECT game_date FROM attendance
+                  UNION SELECT game_date FROM payments UNION SELECT date FROM games)
+       SELECT * FROM (
+         SELECT d.date,
+           (SELECT status FROM games g WHERE g.date = d.date) AS status,
+           (SELECT COALESCE(SUM(1 + guests), 0) FROM votes v WHERE v.game_date = d.date AND v.choice = 'in') AS heads_in,
+           (SELECT COUNT(*) FROM attendance a WHERE a.game_date = d.date) AS played,
+           (SELECT COALESCE(SUM(amount), 0) FROM payments pm WHERE pm.game_date = d.date) AS collected
+         FROM d ORDER BY d.date DESC LIMIT 10
+       ) ORDER BY date`
+    ),
+    env.DB.prepare(
+      `SELECT
+         (SELECT COUNT(DISTINCT game_date) FROM attendance WHERE substr(game_date, 1, 4) = ?1) AS games,
+         (SELECT COUNT(*) FROM attendance WHERE substr(game_date, 1, 4) = ?1) AS appearances,
+         (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE substr(game_date, 1, 4) = ?1) AS collected,
+         (SELECT COUNT(*) FROM games WHERE status = 'cancelled' AND substr(date, 1, 4) = ?1) AS cancelled`
+    ).bind(year),
+    env.DB.prepare(
+      `SELECT p.name, COUNT(*) AS played FROM attendance a JOIN players p ON p.id = a.player_id
+       WHERE substr(a.game_date, 1, 4) = ? GROUP BY a.player_id ORDER BY played DESC, p.name LIMIT 5`
+    ).bind(year),
+    env.DB.prepare(
+      `SELECT p.name, COUNT(*) AS no_shows FROM votes v JOIN players p ON p.id = v.player_id
+       WHERE v.choice = 'in' AND substr(v.game_date, 1, 4) = ?
+         AND v.game_date IN (SELECT game_date FROM attendance)
+         AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.player_id = v.player_id AND a.game_date = v.game_date)
+       GROUP BY v.player_id ORDER BY no_shows DESC, p.name LIMIT 5`
+    ).bind(year),
+    env.DB.prepare('SELECT ts, admin, role, action, detail FROM audit_log ORDER BY id DESC LIMIT 6'),
+  ]);
+  return json({
+    who,
+    game: { ...game, kickoffLabel: prettyTime(game.kickoff) },
+    counts,
+    settings: {
+      match_fee: Number(settings.match_fee) || 0,
+      pitch_per_hour: Number(settings.pitch_per_hour) || 0,
+      min_players: Number(settings.min_players) || 12,
+      reminders: settings.reminders,
+    },
+    reach: reach.results[0],
+    notVoted: notVoted.results,
+    trend: trend.results,
+    season: { year, ...season.results[0], top: top.results, noShows: noShows.results },
+    activity: who.role === 'accountant' ? [] : activity.results,
+  });
+}
+
+async function apiAdminAudit(request, env) {
+  await requireAdmin(request, env, ['owner', 'admin']);
+  const url = new URL(request.url);
+  const before = Number(url.searchParams.get('before')) || 1e12;
+  const { results } = await env.DB.prepare(
+    'SELECT id, ts, admin, role, action, detail FROM audit_log WHERE id < ? ORDER BY id DESC LIMIT 100'
+  ).bind(before).all();
+  const { results: announcements } = await env.DB.prepare(
+    'SELECT id, title, body, audience, created_at, sent FROM announcements ORDER BY id DESC LIMIT 50'
+  ).all();
+  return json({ log: results, announcements });
+}
+
 // ----- admin accounts (owner only) -----
 
 async function apiAdminAdmins(request, env) {
-  await requireAdmin(request, env, ['owner']);
+  const who = await requireAdmin(request, env, ['owner']);
   const body = await readJson(request);
   if (body.action === 'delete') {
+    const a = await env.DB.prepare('SELECT name FROM admins WHERE id = ?').bind(Number(body.id)).first();
+    await audit(env, who, 'Removed admin', a?.name || '');
     await env.DB.prepare('DELETE FROM admins WHERE id = ?').bind(Number(body.id)).run();
     return json({ ok: true });
   }
@@ -841,6 +979,7 @@ async function apiAdminAdmins(request, env) {
   const salt = randomToken();
   await env.DB.prepare('INSERT INTO admins (name, role, salt, pin_hash, created_at) VALUES (?, ?, ?, ?, ?)')
     .bind(name, role, salt, await hashPin(pin, salt), nowIso()).run();
+  await audit(env, who, 'Added admin', `${name} (${role})`);
   return json({ ok: true });
 }
 
@@ -863,8 +1002,9 @@ async function apiAdminSubscribe(request, env) {
 }
 
 async function apiAdminSettings(request, env) {
-  await requireAdmin(request, env);
+  const who = await requireAdmin(request, env);
   const body = await readJson(request);
+  await audit(env, who, 'Saved settings', '');
   if (/^\d{1,2}:\d{2}$/.test(body.kickoff || '')) await setSetting(env, 'kickoff', body.kickoff);
   if (body.venue !== undefined) await setSetting(env, 'venue', clean(body.venue, 80));
   for (const key of ['reminders', 'auto_confirm']) {
@@ -923,7 +1063,9 @@ export async function runScheduled(env, nowMs = Date.now()) {
     if (!(await claimSlot(env, `ran_remind${n}_${game.date}`))) continue;
     const title = isGameDay ? '⚽ Sunday match today: are you in?' : '⚽ Sunday match: are you in?';
     const body = `${counts.in} in, ${counts.maybe} maybe so far for ${prettyTime(game.kickoff)} ${when}. Tap to vote.`;
-    done.push({ remind: n, ...(await pushToAudience(env, 'not_voted', { title, body, url: '/', topic: 'reminder' }, game.date)) });
+    const p = await pushToAudience(env, 'not_voted', { title, body, url: '/', topic: 'reminder' }, game.date);
+    await audit(env, SYSTEM, `Vote reminder ${n}`, `${body} (${pushSummary(p)})`);
+    done.push({ remind: n, ...p });
   }
 
   // Final check on game day: auto-confirm if enough players, otherwise warn.
@@ -941,6 +1083,7 @@ export async function runScheduled(env, nowMs = Date.now()) {
       const push = await pushToAudience(env, 'not_out', { title, body, url: '/', topic: 'game-status' }, game.date);
       await env.DB.prepare('INSERT INTO announcements (title, body, audience, created_at, sent) VALUES (?, ?, ?, ?, ?)')
         .bind(title, body, 'not_out', nowIso(), push.sent).run();
+      await audit(env, SYSTEM, 'Auto-confirmed match', `${counts.in} in; ${pushSummary(push)}`);
       done.push({ final: 'confirmed', ...push });
     } else {
       const short = Math.max(0, min - counts.in);
@@ -957,6 +1100,7 @@ export async function runScheduled(env, nowMs = Date.now()) {
         url: '/admin.html',
         topic: 'admin',
       }, game.date);
+      await audit(env, SYSTEM, 'Final check: undecided', `${counts.in} in (min ${min}); players ${pushSummary(players)}; admins ${pushSummary(admins)}`);
       done.push({ final: 'undecided', players, admins });
     }
   }
@@ -983,6 +1127,8 @@ const ROUTES = {
   'POST /api/admin/attend': apiAdminAttend,
   'GET /api/admin/history': apiAdminHistory,
   'POST /api/admin/admins': apiAdminAdmins,
+  'GET /api/admin/dashboard': apiAdminDashboard,
+  'GET /api/admin/audit': apiAdminAudit,
 };
 
 export default class BrethrenFC extends WorkerEntrypoint {
