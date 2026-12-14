@@ -370,3 +370,4 @@ td button { width: auto; min-height: 38px; padding: 6px 12px; font-size: .85rem;
 /* after the 2pm deadline: keep the chosen answer clearly visible, dim the rest */
 .vote-btns button.locked:disabled { opacity: 1; }
 .vote-btns button.locked:not(.active) { opacity: .45; }
+.fineprint { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: .76rem; color: var(--muted); line-height: 1.4; }

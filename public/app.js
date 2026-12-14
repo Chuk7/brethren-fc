@@ -144,6 +144,7 @@ function render() {
     ? `Voting closed at ${deadline}. Message an admin if your plans change.`
     : (s.me.vote ? `You can change it until ${deadline}.` : `Please answer by ${deadline}.`);
   $('#game-note').textContent = cancelled ? '' : [g.note, hint].filter(Boolean).join(' ');
+  $('#pitch-note').classList.toggle('hidden', g.status !== 'open');
   if (closed) $('#vote-prompt').textContent = s.me.vote ? 'Your answer' : 'Voting closed';
   for (const b of $$('.vote-btns button, #guests-row button')) b.classList.toggle('locked', closed);
   for (const b of $$('.vote-btns button')) {
