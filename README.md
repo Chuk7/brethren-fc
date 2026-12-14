@@ -1,6 +1,6 @@
 # Brethren FC app
 
-A small web app (PWA) for Brethren FC's Sunday five-a-side in Abuja. One shareable link: players join once, say In / Maybe / Out for Sunday with one tap, and get push notifications for confirmations, cancellations and reminders. Admins run everything from `/admin.html`.
+A small web app (PWA) for Brethren FC's Sunday 6- and 7-a-side football in Abuja. One shareable link: players join once, say In / Maybe / Out for Sunday with one tap, and get push notifications for confirmations, cancellations and reminders. Admins run everything from `/admin.html`.
 
 Runs free on Cloudflare: one Worker serves the pages and API, a D1 database stores the data, and an hourly cron sends the automatic reminders. All times are Abuja time (Africa/Lagos, UTC+1).
 
@@ -30,7 +30,7 @@ Runs free on Cloudflare: one Worker serves the pages and API, a D1 database stor
 **Automatic notifications** (times can be changed in Settings)
 - Saturday 3pm: "Football on Sunday, are you in?" to everyone who hasn't voted.
 - Sunday 9am: second reminder to everyone who still hasn't voted.
-- Sunday 2pm final check: if the game is still undecided and at least the minimum number (default 10) are In, it's confirmed automatically and everyone who isn't Out gets the confirmation with the payment details. If not, players who haven't said Out get "we need X more", and admin phones get "decide today's game".
+- Sunday 2pm final check: if the game is still undecided and at least the minimum number (default 12, two teams of six) are In, it's confirmed automatically and everyone who isn't Out gets the confirmation with the payment details. If not, players who haven't said Out get "we need X more", and admin phones get "decide today's game".
 - Any time someone changes from In or Maybe to Out, admin phones get an alert.
 - Admin phones opt in from Settings → "Turn on admin alerts".
 

@@ -99,7 +99,7 @@ const DEFAULT_SETTINGS = {
   remind1_day: '6', remind1_hour: '15',   // Saturday 3pm
   remind2_day: '0', remind2_hour: '9',    // Sunday 9am
   final_hour: '14',                       // Sunday 2pm final check
-  min_players: '10',
+  min_players: '12',  // two teams of six (6-a-side); 14 for 7-a-side
   auto_confirm: 'on',
   match_fee: '3000',
   pitch_per_hour: '0', // naira per hour, set by admins
@@ -913,7 +913,7 @@ export async function runScheduled(env, nowMs = Date.now()) {
   // Final check on game day: auto-confirm if enough players, otherwise warn.
   if (isGameDay && Number(s.final_hour) === hour && game.status === 'open' &&
       (await claimSlot(env, `ran_final_${game.date}`))) {
-    const min = Number(s.min_players) || 10;
+    const min = Number(s.min_players) || 12;
     if (s.auto_confirm === 'on' && counts.in >= min) {
       await env.DB.prepare(
         `INSERT INTO games (date, status, kickoff, venue, note, updated_at) VALUES (?, 'confirmed', ?, ?, ?, ?)
