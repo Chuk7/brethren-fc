@@ -242,8 +242,9 @@ document.addEventListener('change', async (e) => {
 });
 
 function shareWhatsApp(text) {
-  // wa.me opens WhatsApp (app or web) with the message ready; the admin picks the chat.
-  window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+  // Opens WhatsApp (app or web) with the message ready; the admin picks the chat.
+  // api.whatsapp.com directly: the wa.me redirect garbles emoji.
+  window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(text), '_blank', 'noopener');
 }
 
 function whatsappText(kind) {
