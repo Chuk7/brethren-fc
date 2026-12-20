@@ -421,11 +421,11 @@ async function apiState(request, env) {
       minPlayers90: Number(settings.min_players_90) || 16,
       minutes: game.status === 'confirmed' ? await sessionMinutes(env, game.date) : null,
       voteDeadline: prettyTime(`${String(finalHour).padStart(2, '0')}:00`),
-      votingClosed: votingClosed(game.date, finalHour),
+      votingClosed: game.status === 'confirmed' || votingClosed(game.date, finalHour),
     },
     counts,
     names: me ? names : null, // only signed-up players see who's coming
-    me: me ? { name: me.name, kind: me.kind, vote: myVote, guests: myGuests, pushDevices } : null,
+    me: me ? { name: me.name, kind: me.kind, vote: myVote, guests: myGuests, pushDevices, strikes: await myStrikes(env, me.id) } : null,
     announcements,
     vapidPublicKey: publicKey,
     smsVerification: otpEnabled(env),
@@ -562,6 +562,9 @@ async function apiVote(request, env, ctx) {
   const game = await getGame(env);
   if (game.status === 'cancelled') throw new HttpError(409, 'This game has been cancelled.');
   const finalHour = Number((await getSettings(env)).final_hour);
+  if (game.status === 'confirmed') {
+    throw new HttpError(409, 'The match is confirmed, so answers are locked. Message an admin if your plans have changed.');
+  }
   if (votingClosed(game.date, finalHour)) {
     throw new HttpError(409, `Voting closed at ${prettyTime(`${String(finalHour).padStart(2, '0')}:00`)} on Sunday. Message an admin if your plans have changed.`);
   }
@@ -870,6 +873,45 @@ async function owesSummary(env, s) {
   return { fee, total: players.reduce((n, p) => n + p.total, 0), players, matches: dates.length };
 }
 
+// No-show strikes: voted In for a confirmed match that's over, Match day was
+// ticked, and they weren't ticked as played. Counted per calendar quarter.
+const STRIKE_LIMIT = 3;
+
+function currentQuarter(nowMs = Date.now()) {
+  const d = new Date(nowMs + LAGOS_OFFSET_MS);
+  const y = d.getUTCFullYear();
+  const q = Math.floor(d.getUTCMonth() / 3);
+  const pad = (n) => String(n).padStart(2, '0');
+  const start = `${y}-${pad(q * 3 + 1)}-01`;
+  const end = q === 3 ? `${y + 1}-01-01` : `${y}-${pad(q * 3 + 4)}-01`;
+  return { label: `Q${q + 1} ${y}`, start, end, today: d.toISOString().slice(0, 10) };
+}
+
+async function strikesSummary(env, playerId = null) {
+  const q = currentQuarter();
+  const { results } = await env.DB.prepare(
+    `SELECT v.player_id AS id, p.name, p.kind, COUNT(*) AS strikes, GROUP_CONCAT(v.game_date) AS dates
+     FROM votes v
+     JOIN players p ON p.id = v.player_id
+     JOIN games g ON g.date = v.game_date AND g.status = 'confirmed'
+     WHERE v.choice = 'in' AND v.game_date >= ?1 AND v.game_date < ?2 AND v.game_date < ?3
+       AND (?4 IS NULL OR v.player_id = ?4)
+       AND EXISTS (SELECT 1 FROM attendance a2 WHERE a2.game_date = v.game_date)
+       AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.game_date = v.game_date AND a.player_id = v.player_id)
+     GROUP BY v.player_id ORDER BY strikes DESC, p.name COLLATE NOCASE`
+  ).bind(q.start, q.end, q.today, playerId).all();
+  return {
+    quarter: q.label, limit: STRIKE_LIMIT,
+    players: results.map((r) => ({ ...r, dates: String(r.dates || '').split(',').sort() })),
+  };
+}
+
+async function myStrikes(env, playerId) {
+  const s = await strikesSummary(env, playerId);
+  const mine = s.players[0];
+  return { count: mine?.strikes || 0, dates: mine?.dates || [], limit: s.limit, quarter: s.quarter };
+}
+
 async function apiAdminOwes(request, env) {
   await requireAdmin(request, env, ['owner', 'admin', 'accountant']);
   return json(await owesSummary(env, await getSettings(env)));
@@ -1045,6 +1087,7 @@ async function apiAdminDashboard(request, env) {
       reminders: settings.reminders,
     },
     owes: await owesSummary(env, settings),
+    strikes: await strikesSummary(env),
     reach: reach.results[0],
     notVoted: notVoted.results,
     trend: trend.results,

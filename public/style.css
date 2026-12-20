@@ -374,3 +374,10 @@ td button { width: auto; min-height: 38px; padding: 6px 12px; font-size: .85rem;
 .announce { white-space: pre-line; }
 .owes li span .muted { margin-left: 4px; }
 #cm-body { white-space: pre-line; }
+
+/* no-show strikes */
+.strikes { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.strike { width: 10px; height: 10px; border-radius: 50%; background: var(--line); display: inline-block; }
+.strike.on { background: var(--red); }
+.mini-list li.struck span:first-child { color: var(--red); font-weight: 600; }
+#view-me .strikes { flex: none; }

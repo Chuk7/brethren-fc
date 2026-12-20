@@ -413,6 +413,14 @@ function renderDashboard() {
       <div><b class="small">Most no-shows</b><ul class="mini-list">${se.noShows.map((p) => `<li><span>${esc(p.name)}</span><b>${p.no_shows}</b></li>`).join('') || '<li class="muted">None 🎉</li>'}</ul></div>
     </div>`;
 
+  const st = d.strikes;
+  $('#d-strike-q').textContent = `(${st.quarter})`;
+  const dots = (n) => Array.from({ length: st.limit }, (_, i) => `<i class="strike${i < n ? ' on' : ''}"></i>`).join('');
+  $('#d-strikes').innerHTML = st.players.length
+    ? st.players.map((p) => `<li class="${p.strikes >= st.limit ? 'struck' : ''}"><span>${esc(p.name)} <span class="muted small">${p.dates.map(shortDate).join(', ')}</span></span>`
+      + `<b class="strikes">${dots(p.strikes)}${p.strikes >= st.limit ? ' <span class="chip out">3 strikes</span>' : ''}</b></li>`).join('')
+    : '<li class="muted">No no-shows this quarter 🎉</li>';
+
   const o = d.owes;
   $('#d-owe-total').textContent = o.total ? `(${naira(o.total)})` : '';
   $('#d-owes').innerHTML = o.players.length

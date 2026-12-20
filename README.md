@@ -15,7 +15,7 @@ Runs free on Cloudflare: one Worker serves the pages and API, a D1 database stor
 - Latest announcements, a "send me a test notification" button, and Instagram / X links.
 
 **Admins** (`/admin.html`, PIN protected, works on phone and desktop)
-- **Dashboard**: next match with headcount, Maybes, who hasn't voted (and who has no notifications), players still needed, notification reach, the money estimate against pitch cost, who still owes match fees (with a WhatsApp reminder), charts of headcount and fees per match (hover or tap a column for details, or view as a table), season stats with most appearances and most no-shows, and recent admin activity.
+- **Dashboard**: next match with headcount, Maybes, who hasn't voted (and who has no notifications), players still needed, notification reach, the money estimate against pitch cost, who still owes match fees (with a WhatsApp reminder), no-show strikes this quarter (limit 3; players see their own count), charts of headcount and fees per match (hover or tap a column for details, or view as a table), season stats with most appearances and most no-shows, and recent admin activity.
 - **Activity**: a log of every admin action (who confirmed, who marked paid, who changed settings) and every automatic reminder, plus all notifications sent and how many were delivered.
 - **Game**: headcount, money estimate (In × fee, and with Maybes) against the pitch price for 1, 1.5 and 2 hours, confirm or cancel with a push (every push first shows an "Are you sure?" preview of the message and how many players it reaches), and "Share on WhatsApp" with the status ready to send.
 - **Players**: search, filters (members, guests, not voted, no notifications, unverified), edit name and phone, download as CSV. Everyone who joined, their vote and guests, member or guest, phone verified, notifications on or off. Admins can record a vote for someone who answered on WhatsApp.
@@ -33,7 +33,7 @@ Runs free on Cloudflare: one Worker serves the pages and API, a D1 database stor
 - Saturday 3pm: "Sunday match: are you in?" to everyone who hasn't voted.
 - Sunday 9am: second reminder to everyone who still hasn't voted.
 - Sunday 2pm final check: voting closes. If at least the minimum number (default 12) are In, players who aren't Out hear that the admins are booking the pitch, and admin phones get "Book the pitch, then confirm". If not, players get "we need X more" and admins get "decide today's game". The match is never confirmed automatically, because it depends on the pitch being available; the confirmation (with payment details) goes out when an admin taps Confirm.
-- Voting closes at the final check (2pm Sunday by default, follows the "final check" setting). After that players can't change their answer in the app; admins can still change anyone's vote on the Players tab.
+- Answers lock as soon as an admin confirms the match, and at the latest at the final check (2pm Sunday by default, follows the "final check" setting). After that players can't change their answer in the app; admins can still change anyone's vote on the Players tab.
 - Any time someone changes from In or Maybe to Out, admin phones get an alert.
 - Admin phones opt in from Settings → "Turn on admin alerts".
 

@@ -147,7 +147,9 @@ function render() {
   $('#vote-prompt').textContent = s.me.vote ? 'Your answer' : 'Are you playing?';
   const closed = !!g.votingClosed;
   const deadline = `${g.voteDeadline || '2pm'} Sunday`;
-  const hint = closed
+  const hint = g.status === 'confirmed'
+    ? 'The match is confirmed, so answers are locked. Message an admin if your plans change.'
+    : closed
     ? `Voting closed at ${deadline}. Message an admin if your plans change.`
     : (s.me.vote ? `You can change it until ${deadline}.` : `Please answer by ${deadline}.`);
   $('#game-note').textContent = cancelled ? '' : [g.note, hint].filter(Boolean).join(' ');
@@ -198,6 +200,22 @@ function render() {
   // me
   $('#me-name').textContent = s.me.name;
   $('#me-kind').textContent = s.me.kind === 'guest' ? 'Guest' : 'Member';
+
+  // no-show strikes
+  const st = s.me.strikes || { count: 0, limit: 3, dates: [] };
+  const short = (iso) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  $('#me-quarter').textContent = st.quarter ? `(${st.quarter})` : '';
+  $('#me-strikes').innerHTML = Array.from({ length: st.limit }, (_, i) => `<i class="strike${i < st.count ? ' on' : ''}"></i>`).join('');
+  $('#me-strikes-text').textContent = st.count
+    ? `${st.count} of ${st.limit}: said In but didn't play on ${st.dates.map(short).join(', ')}.`
+    : `None this quarter. Strikes count when you say In and don't show up. The limit is ${st.limit} per quarter.`;
+  const sb = $('#strike-banner');
+  sb.classList.toggle('hidden', st.count < st.limit - 1);
+  if (st.count >= st.limit) {
+    sb.innerHTML = `<b>You've reached ${st.limit} no-show strikes this quarter.</b><div class="muted">The admins have been told. Please only say In when you're sure you'll come.</div>`;
+  } else if (st.count === st.limit - 1) {
+    sb.innerHTML = `<b>${st.count} of ${st.limit} no-show strikes this quarter</b><div class="muted">One more and the admins will be told. Only say In if you're sure you'll come.</div>`;
+  }
 
   renderPush();
 }
