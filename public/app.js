@@ -51,6 +51,7 @@ function show(view) {
 }
 
 function toast(msg) {
+  for (const old of $$('.toast')) old.remove();
   const t = document.createElement('div');
   t.className = 'toast';
   t.textContent = msg;
@@ -65,6 +66,43 @@ function esc(s) {
 function prettyDate(iso) {
   const d = new Date(iso + 'T12:00:00Z');
   return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Counts up (or down) to a new number instead of jumping.
+function setCount(el, value) {
+  const from = Number(el.dataset.v ?? el.textContent) || 0;
+  el.dataset.v = value;
+  if (reduceMotion || from === value) { el.textContent = value; return; }
+  const start = performance.now(), dur = 600;
+  const step = (t) => {
+    const k = Math.min((t - start) / dur, 1);
+    el.textContent = Math.round(from + (value - from) * (1 - Math.pow(1 - k, 3)));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  if (value > from) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+}
+
+function celebrate() {
+  if (reduceMotion) return;
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  const colors = ['#c8102e', '#ffffff', '#14935a', '#f2b51d', '#121318'];
+  for (let i = 0; i < 70; i++) {
+    const p = document.createElement('i');
+    p.style.left = `${Math.random() * 100}%`;
+    p.style.background = colors[i % colors.length];
+    p.style.setProperty('--x', `${(Math.random() - .5) * 160}px`);
+    p.style.setProperty('--r', `${360 + Math.random() * 540}deg`);
+    p.style.setProperty('--d', `${1.3 + Math.random() * 1.1}s`);
+    p.style.setProperty('--delay', `${Math.random() * .35}s`);
+    if (i % 3 === 0) p.style.borderRadius = '50%';
+    box.appendChild(p);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 3200);
 }
 
 function initials(name) {
@@ -118,12 +156,18 @@ function render() {
   const pill = $('#game-status');
   pill.className = `status-pill status-${g.status}`;
   pill.textContent = { open: 'Voting open', confirmed: 'Match on', cancelled: 'Cancelled' }[g.status];
+  // Celebrate once per match, the first time this phone sees it confirmed.
+  const seenKey = `bfc_confirmed_${g.date}`;
+  if (g.status === 'confirmed' && !localStorage.getItem(seenKey)) {
+    localStorage.setItem(seenKey, '1');
+    if (currentView === 'home') { pill.classList.add('celebrate'); setTimeout(celebrate, 250); }
+  }
 
   // headcount
   const c = s.counts;
-  $('#n-in').textContent = c.in;
-  $('#n-maybe').textContent = c.maybe;
-  $('#n-out').textContent = c.out;
+  setCount($('#n-in'), c.in);
+  setCount($('#n-maybe'), c.maybe);
+  setCount($('#n-out'), c.out);
   $('#n-in-guests').textContent = c.guestsIn ? `+${c.guestsIn}` : '';
   const min = g.minPlayers || 12;
   const min90 = Math.max(g.minPlayers90 || 16, min);
@@ -286,8 +330,10 @@ async function vote(choice, guests) {
     render();
     if (guests === undefined) toast({ in: "You're in! 💪", maybe: 'Marked as maybe', out: 'Marked as out. Next time!' }[choice]);
     else toast(state.me.guests ? `Bringing ${state.me.guests} guest${state.me.guests > 1 ? 's' : ''}` : 'No guests');
+    return true;
   } catch (err) {
     toast(err.message);
+    return false;
   } finally {
     for (const b of $$('.vote-btns button')) b.disabled = !!state?.game?.votingClosed;
   }
@@ -339,7 +385,14 @@ document.addEventListener('click', (e) => {
     const num = (state.payment?.details.match(/\d{10}/) || [state.payment?.details])[0];
     navigator.clipboard?.writeText(num).then(() => toast('Copied ' + num), () => toast(num));
   }
-  else if (t.matches('.vote-btns button')) vote(t.dataset.choice);
+  else if (t.matches('.vote-btns button')) {
+    vote(t.dataset.choice).then((ok) => {
+      if (!ok) return;
+      const b = $(`.vote-btns button[data-choice=${t.dataset.choice}]`);
+      b.classList.remove('bounce'); void b.offsetWidth; b.classList.add('bounce');
+      if (navigator.vibrate && t.dataset.choice === 'in') navigator.vibrate(15);
+    });
+  }
   else if (t.id === 'guests-plus' || t.id === 'guests-minus') {
     vote(state.me.vote, (state.me.guests || 0) + (t.id === 'guests-plus' ? 1 : -1));
   }
