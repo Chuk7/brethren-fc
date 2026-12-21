@@ -201,7 +201,7 @@
       <div data-pane="payments" class="hidden">
         <div class="card">
           <h2>Match day: who played and paid</h2>
-          <p class="muted small">After the game, tick who actually showed up. Anyone can be ticked, including walk-ins who didn't vote. Marking someone as paid also marks them as played. People who voted In but aren't ticked count as no-shows in History.</p>
+          <p class="muted small">After the game, tick who actually showed up. Anyone can be ticked, including people who turned up without answering (they're labelled walk-in). Marking someone as paid also marks them as played. People who voted In but aren't ticked count as no-shows in History.</p>
           <label for="pay-date">Game</label>
           <select id="pay-date"></select>
           <div class="counts">
@@ -210,7 +210,22 @@
             <div><b id="pay-total" style="font-size:1.3rem">₦0</b>Collected</div>
           </div>
           <div class="muted small" id="pay-expected"></div>
+          <input id="pay-search" type="search" placeholder="Find a player" style="margin-top:12px">
           <div style="overflow-x:auto"><table id="pay-table" class="stack"></table></div>
+        </div>
+        <div class="card">
+          <h2>Add a walk-in</h2>
+          <p class="muted small">For someone who turned up but isn't on the app, including a guest nobody mentioned. If they're already on the app, just find them above and tick Played. If you have their phone number, add it: when they join the app later, it links to this record.</p>
+          <div class="grid2">
+            <div><label for="wi-name">Name</label><input id="wi-name" type="text" maxlength="40" placeholder="e.g. Oshoala"></div>
+            <div><label for="wi-phone">Phone <span class="muted">(optional)</span></label><input id="wi-phone" type="tel" inputmode="tel" placeholder="0803 123 4567"></div>
+          </div>
+          <div class="grid2">
+            <div><label for="wi-kind">Type</label><select id="wi-kind"><option value="member">Club member</option><option value="guest">Guest</option></select></div>
+            <div><label for="wi-by">Brought by <span class="muted">(guests)</span></label><input id="wi-by" type="text" maxlength="40"></div>
+          </div>
+          <div class="error" id="wi-error"></div>
+          <button id="wi-add" style="margin-top:12px">Add and mark played</button>
         </div>
       </div>
 

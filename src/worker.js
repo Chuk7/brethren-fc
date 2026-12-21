@@ -981,6 +981,37 @@ async function apiAdminAttend(request, env) {
   return json({ ok: true });
 }
 
+// Someone turned up who never answered in the app. If they give a phone
+// number that matches a player, that player is ticked; otherwise a new player
+// is created (with a placeholder number if they gave none, which an admin can
+// fill in later so they're linked when they join the app themselves).
+async function apiAdminWalkin(request, env) {
+  const who = await requireAdmin(request, env, ['owner', 'admin', 'accountant']);
+  const body = await readJson(request);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(body.date || '') ? body.date : nextGameDate();
+  const name = clean(body.name, 40);
+  if (name.length < 2) throw new HttpError(400, 'Enter their name.');
+  const kind = body.kind === 'guest' ? 'guest' : 'member';
+  const invitedBy = kind === 'guest' ? clean(body.invitedBy, 40) : '';
+  let phone = null;
+  if (String(body.phone || '').trim()) {
+    phone = normalisePhone(body.phone);
+    if (!phone) throw new HttpError(400, 'That phone number doesn\'t look right. Leave it empty if you don\'t have it.');
+  }
+  let player = phone ? await env.DB.prepare('SELECT id, name FROM players WHERE phone = ?').bind(phone).first() : null;
+  let created = false;
+  if (!player) {
+    const r = await env.DB.prepare(
+      'INSERT INTO players (name, phone, kind, invited_by, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id, name'
+    ).bind(name, phone || `nophone:${crypto.randomUUID()}`, kind, invitedBy || null, nowIso()).first();
+    player = r; created = true;
+  }
+  await env.DB.prepare('INSERT OR IGNORE INTO attendance (game_date, player_id, recorded_by, recorded_at) VALUES (?, ?, ?, ?)')
+    .bind(date, player.id, who.name, nowIso()).run();
+  await audit(env, who, 'Added walk-in', `${player.name}${created ? ' (new)' : ''}, ${date}`);
+  return json({ ok: true, id: player.id, created, name: player.name });
+}
+
 // Attendance history, admin side only. Per player and per game.
 async function apiAdminHistory(request, env) {
   await requireAdmin(request, env, ['owner', 'admin', 'accountant']);
@@ -1271,6 +1302,7 @@ const ROUTES = {
   'GET /api/admin/owes': apiAdminOwes,
   'POST /api/admin/pay': apiAdminPay,
   'POST /api/admin/attend': apiAdminAttend,
+  'POST /api/admin/walkin': apiAdminWalkin,
   'GET /api/admin/history': apiAdminHistory,
   'POST /api/admin/admins': apiAdminAdmins,
   'GET /api/admin/dashboard': apiAdminDashboard,

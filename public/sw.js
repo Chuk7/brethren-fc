@@ -1,6 +1,6 @@
 // Brethren FC service worker: shows push notifications and keeps a
 // small offline copy of the app shell.
-const CACHE = 'bfc-v3';
+const CACHE = 'bfc-v4';
 const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/icons/icon-192.png', '/icons/logo.png',
   '/fonts/inter-latin-wght-normal.woff2', '/fonts/barlow-condensed-latin-700-normal.woff2', '/fonts/barlow-condensed-latin-800-normal.woff2'];
 

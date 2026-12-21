@@ -219,7 +219,7 @@ function renderPlayers() {
   const all = data.players;
   const q = ($('#p-search').value || '').trim().toLowerCase();
   const ps = all.filter((p) => {
-    if (q && !(p.name.toLowerCase().includes(q) || (p.phone || '').includes(q.replace(/\D/g, '') || '###'))) return false;
+    if (q && !(p.name.toLowerCase().includes(q) || (p.phone && !p.phone.startsWith('nophone:') ? p.phone : '').includes(q.replace(/\D/g, '') || '###'))) return false;
     if (pFilter === 'member') return p.kind === 'member';
     if (pFilter === 'guest') return p.kind === 'guest';
     if (pFilter === 'novote') return !p.vote;
@@ -235,7 +235,7 @@ function renderPlayers() {
     const kindSel = canEdit
       ? `<select data-kind="${p.id}"><option value="member" ${p.kind === 'member' ? 'selected' : ''}>member</option><option value="guest" ${p.kind === 'guest' ? 'selected' : ''}>guest</option></select>`
       : p.kind;
-    const phone = p.phone ? `<br><a class="small" href="tel:+${esc(p.phone)}">+${esc(p.phone)}</a>` : '';
+    const phone = p.phone && !p.phone.startsWith('nophone:') ? `<br><a class="small" href="tel:+${esc(p.phone)}">+${esc(p.phone)}</a>` : (p.phone ? '<br><span class="muted small">No phone yet</span>' : '');
     const invited = p.invited_by ? `<br><span class="muted small">via ${esc(p.invited_by)}</span>` : '';
     return `<tr>
       <td><b>${esc(p.name)}</b> ${p.devices ? '🔔' : ''}${p.verified ? ' ✔︎' : ''}${phone}${invited}</td>
@@ -301,6 +301,20 @@ $('#g-whatsapp').addEventListener('click', () => shareWhatsApp(whatsappText('sta
 
 // ---------- payments ----------
 let payDate = null;
+let lastPay = null;
+$('#pay-search').addEventListener('input', () => loadPayments());
+$('#wi-kind').addEventListener('change', () => { $('#wi-by').disabled = $('#wi-kind').value !== 'guest'; });
+$('#wi-by').disabled = true;
+$('#wi-add').addEventListener('click', async () => {
+  $('#wi-error').textContent = '';
+  try {
+    const r = await api('/api/admin/walkin', { date: payDate, name: $('#wi-name').value, phone: $('#wi-phone').value, kind: $('#wi-kind').value, invitedBy: $('#wi-by').value });
+    toast(r.created ? `${r.name} added and marked played` : `${r.name} is already on the app: marked played`);
+    for (const id of ['wi-name', 'wi-phone', 'wi-by']) $('#' + id).value = '';
+    loadPayments();
+  } catch (err) { $('#wi-error').textContent = err.message; }
+});
+
 async function loadPayments(date = payDate) {
   try {
     const r = await api('/api/admin/payments' + (date ? `?date=${date}` : ''));
@@ -311,9 +325,13 @@ async function loadPayments(date = payDate) {
     $('#pay-played').textContent = r.playedCount;
     const ins = r.players.filter((p) => p.vote === 'in').reduce((n, p) => n + 1 + (p.guests || 0), 0);
     $('#pay-expected').textContent = `${ins} In (with guests) → expected ${naira(ins * r.fee)} at ${naira(r.fee)} each. Paying marks the player's guests too.`;
-    $('#pay-table').innerHTML = '<tr><th>Player</th><th>Vote</th><th>Played</th><th>Paid</th></tr>' + r.players.map((p) => `
+    lastPay = r;
+    const q = ($('#pay-search').value || '').trim().toLowerCase();
+    const walkins = r.players.filter((p) => p.played && p.vote !== 'in').length;
+    if (walkins) $('#pay-expected').textContent += ` ${walkins} walk-in${walkins > 1 ? 's' : ''} so far.`;
+    $('#pay-table').innerHTML = '<tr><th>Player</th><th>Vote</th><th>Played</th><th>Paid</th></tr>' + r.players.filter((p) => !q || p.name.toLowerCase().includes(q)).map((p) => `
       <tr>
-        <td><b>${esc(p.name)}</b>${p.kind === 'guest' ? ' <span class="chip">guest</span>' : ''}
+        <td><b>${esc(p.name)}</b>${p.kind === 'guest' ? ' <span class="chip">guest</span>' : ''}${p.played && p.vote !== 'in' ? ' <span class="chip maybe">walk-in</span>' : ''}
           ${p.paid != null ? `<br><span class="muted small">${naira(p.paid)} · ${esc(p.recorded_by || '')}</span>` : ''}</td>
         <td>${p.vote ? `<span class="chip ${p.vote}">${p.vote}</span>` : '–'}${p.guests && p.vote !== 'out' ? ` <b>+${p.guests}</b>` : ''}</td>
         <td><button class="paid-toggle ${p.played ? 'on' : ''}" data-attend="${p.id}" aria-label="Played"></button></td>
@@ -538,7 +556,7 @@ $('#p-csv').addEventListener('click', () => {
   const showPhone = data.who.role !== 'accountant';
   downloadCsv('brethren-fc-players.csv',
     ['Name', ...(showPhone ? ['Phone'] : []), 'Type', 'Invited by', 'Verified', 'Notifications', 'This Sunday', 'Guests', 'Joined'],
-    data.players.map((p) => [p.name, ...(showPhone ? ['+' + p.phone] : []), p.kind, p.invited_by || '', p.verified ? 'yes' : 'no', p.devices ? 'on' : 'off', p.vote || '', p.guests || 0, (p.created_at || '').slice(0, 10)]));
+    data.players.map((p) => [p.name, ...(showPhone ? [p.phone && !p.phone.startsWith('nophone:') ? '+' + p.phone : ''] : []), p.kind, p.invited_by || '', p.verified ? 'yes' : 'no', p.devices ? 'on' : 'off', p.vote || '', p.guests || 0, (p.created_at || '').slice(0, 10)]));
 });
 
 $('#h-csv').addEventListener('click', async () => {
@@ -566,7 +584,7 @@ function openEdit(id) {
   if (!p) return;
   editingId = id;
   $('#em-name').value = p.name;
-  $('#em-phone').value = p.phone ? '+' + p.phone : '';
+  $('#em-phone').value = p.phone && !p.phone.startsWith('nophone:') ? '+' + p.phone : '';
   $('#em-error').textContent = '';
   $('#edit-modal').classList.remove('hidden');
 }
