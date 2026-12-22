@@ -159,14 +159,27 @@ async function ensureSchema(env) {
   schemaReady = true;
 }
 
-async function getSettings(env) {
-  const { results } = await env.DB.prepare('SELECT key, value FROM settings').all();
+// Settings are read on almost every request but change rarely, so each
+// Worker instance keeps them for a few seconds. Saving clears the copy.
+const SETTINGS_TTL_MS = 10_000;
+let settingsCache = null;
+
+function settingsFromRows(results) {
   const s = { ...DEFAULT_SETTINGS };
   for (const r of results) s[r.key] = r.value;
   return s;
 }
 
+async function getSettings(env) {
+  if (settingsCache && Date.now() - settingsCache.at < SETTINGS_TTL_MS) return { ...settingsCache.s };
+  const { results } = await env.DB.prepare('SELECT key, value FROM settings').all();
+  const s = settingsFromRows(results);
+  settingsCache = { s, at: Date.now() };
+  return { ...s };
+}
+
 async function setSetting(env, key, value) {
+  settingsCache = null;
   await env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
     .bind(key, value)
     .run();
@@ -393,43 +406,87 @@ async function paymentInfo(env, date, playerId) {
   return { fee: Number(s.match_fee) || 0, details: s.pay_details, paid: !!paid };
 }
 
-async function apiState(request, env) {
-  const me = await playerFromRequest(request, env);
-  const game = await getGame(env);
-  const { counts, names } = await headcount(env, game.date);
-  const { publicKey } = await getVapid(env);
-  const { results: announcements } = await env.DB.prepare(
-    'SELECT id, title, body, created_at FROM announcements ORDER BY id DESC LIMIT 3'
-  ).all();
-  let myVote = null;
-  let myGuests = 0;
-  let pushDevices = 0;
-  if (me) {
-    const v = await env.DB.prepare('SELECT choice, guests FROM votes WHERE game_date = ? AND player_id = ?').bind(game.date, me.id).first();
-    myVote = v?.choice || null;
-    myGuests = v?.guests || 0;
-    const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM subs WHERE player_id = ?').bind(me.id).first();
-    pushDevices = c?.n || 0;
-    await env.DB.prepare('UPDATE players SET last_seen = ? WHERE id = ?').bind(nowIso(), me.id).run();
+// Everything the player app needs, fetched in one round trip to the database
+// (each separate query costs a full trip, which is what made taps feel slow).
+async function apiState(request, env, ctx) {
+  const auth = request.headers.get('authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  const date = nextGameDate();
+  const q = currentQuarter();
+  const DB = env.DB;
+  const mine = (sql) => DB.prepare(sql).bind(token, date);
+  const [setRows, gameRow, votes, ann, meRow, myVote, mySubs, session, strikes, payRow] = await DB.batch([
+    DB.prepare('SELECT key, value FROM settings'),
+    DB.prepare('SELECT * FROM games WHERE date = ?').bind(date),
+    DB.prepare(`SELECT v.choice, v.guests, p.name, p.kind FROM votes v JOIN players p ON p.id = v.player_id
+                WHERE v.game_date = ? ORDER BY v.updated_at`).bind(date),
+    DB.prepare('SELECT id, title, body, created_at FROM announcements ORDER BY id DESC LIMIT 3'),
+    DB.prepare('SELECT p.* FROM devices d JOIN players p ON p.id = d.player_id WHERE d.token = ?').bind(token),
+    mine('SELECT v.choice, v.guests FROM devices d JOIN votes v ON v.player_id = d.player_id WHERE d.token = ?1 AND v.game_date = ?2'),
+    DB.prepare('SELECT COUNT(*) AS n FROM devices d JOIN subs s ON s.player_id = d.player_id WHERE d.token = ?').bind(token),
+    DB.prepare('SELECT minutes FROM game_sessions WHERE date = ?').bind(date),
+    DB.prepare(
+      `SELECT v.game_date AS d FROM devices dv
+       JOIN votes v ON v.player_id = dv.player_id
+       JOIN games g ON g.date = v.game_date AND g.status = 'confirmed'
+       WHERE dv.token = ?1 AND v.choice = 'in' AND v.game_date >= ?2 AND v.game_date < ?3 AND v.game_date < ?4
+         AND EXISTS (SELECT 1 FROM attendance a2 WHERE a2.game_date = v.game_date)
+         AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.game_date = v.game_date AND a.player_id = v.player_id)
+       ORDER BY v.game_date`
+    ).bind(token, q.start, q.end, q.today),
+    mine('SELECT pm.amount FROM devices d JOIN payments pm ON pm.player_id = d.player_id WHERE d.token = ?1 AND pm.game_date = ?2'),
+  ]);
+
+  const settings = settingsFromRows(setRows.results);
+  settingsCache = { s: settings, at: Date.now() };
+  const row = gameRow.results[0];
+  const game = {
+    date,
+    mapLink: settings.map_link || '',
+    status: row?.status || 'open',
+    kickoff: row?.kickoff || settings.kickoff,
+    venue: row?.venue ?? settings.venue,
+    note: row?.note || '',
+  };
+  const counts = { in: 0, maybe: 0, out: 0, guestsIn: 0, guestsMaybe: 0 };
+  const names = { in: [], maybe: [], out: [] };
+  for (const r of votes.results) {
+    const g = r.choice === 'out' ? 0 : r.guests || 0;
+    counts[r.choice] += 1 + g;
+    if (r.choice === 'in') counts.guestsIn += g;
+    if (r.choice === 'maybe') counts.guestsMaybe += g;
+    names[r.choice].push({ name: r.name, guest: r.kind === 'guest', plus: g });
   }
-  const settings = await getSettings(env);
+  const me = meRow.results[0] || null;
+  if (me) {
+    ctx?.waitUntil(DB.prepare('UPDATE players SET last_seen = ? WHERE id = ?').bind(nowIso(), me.id).run().catch(() => {}));
+  }
+  const publicKey = settings.vapid_public || (await getVapid(env)).publicKey;
   const minPlayers = Number(settings.min_players) || 12;
   const finalHour = Number(settings.final_hour);
+  const v = myVote.results[0];
+  const strikeDates = strikes.results.map((r) => r.d);
   return json({
     game: {
       ...game, kickoffLabel: prettyTime(game.kickoff), minPlayers,
       minPlayers90: Number(settings.min_players_90) || 16,
-      minutes: game.status === 'confirmed' ? await sessionMinutes(env, game.date) : null,
+      minutes: game.status === 'confirmed' ? session.results[0]?.minutes || null : null,
       voteDeadline: prettyTime(`${String(finalHour).padStart(2, '0')}:00`),
       votingClosed: game.status === 'confirmed' || votingClosed(game.date, finalHour),
     },
     counts,
     names: me ? names : null, // only signed-up players see who's coming
-    me: me ? { name: me.name, kind: me.kind, vote: myVote, guests: myGuests, pushDevices, strikes: await myStrikes(env, me.id) } : null,
-    announcements,
+    me: me ? {
+      name: me.name, kind: me.kind, vote: v?.choice || null, guests: v?.guests || 0,
+      pushDevices: mySubs.results[0]?.n || 0,
+      strikes: { count: strikeDates.length, dates: strikeDates, limit: STRIKE_LIMIT, quarter: q.label },
+    } : null,
+    announcements: ann.results,
     vapidPublicKey: publicKey,
     smsVerification: otpEnabled(env),
-    payment: me && game.status === 'confirmed' ? await paymentInfo(env, game.date, me.id) : null,
+    payment: me && game.status === 'confirmed' && settings.pay_details
+      ? { fee: Number(settings.match_fee) || 0, details: settings.pay_details, paid: !!payRow.results[0] }
+      : null,
   });
 }
 
@@ -569,6 +626,7 @@ async function apiVote(request, env, ctx) {
     throw new HttpError(409, `Voting closed at ${prettyTime(`${String(finalHour).padStart(2, '0')}:00`)} on Sunday. Message an admin if your plans have changed.`);
   }
   const prev = await env.DB.prepare('SELECT choice, guests FROM votes WHERE game_date = ? AND player_id = ?').bind(game.date, me.id).first();
+  // (game, settings and player are already in hand; settings come from the short cache)
   let g = guests === undefined ? prev?.guests || 0 : Math.trunc(Number(guests)) || 0;
   g = choice === 'out' ? 0 : Math.max(0, Math.min(MAX_GUESTS, g));
   await env.DB.prepare(
@@ -590,7 +648,7 @@ async function apiVote(request, env, ctx) {
       }, game.date).catch((e) => console.log('dropout alert failed', String(e))));
     }
   }
-  return apiState(request, env);
+  return apiState(request, env, ctx);
 }
 
 async function apiSubscribe(request, env) {

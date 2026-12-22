@@ -3,6 +3,7 @@ const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
 const TOKEN_KEY = 'bfc_token';
 const REFRESH_MS = 20000;
+const STATE_KEY = 'bfc_state';
 
 const ua = navigator.userAgent;
 const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -309,33 +310,78 @@ async function renderPush() {
 }
 
 // ---------- actions ----------
+function saveState() {
+  try {
+    if (state?.me) localStorage.setItem(STATE_KEY, JSON.stringify(state)); else localStorage.removeItem(STATE_KEY);
+  } catch {}
+}
+
 async function load() {
   try {
-    state = await api('/api/state');
+    const seq = voteSeq;
+    const fresh = await api('/api/state');
+    if (seq !== voteSeq) return; // an answer was tapped meanwhile; its own reply will update the screen
+    state = fresh;
     if (token && !state.me) { localStorage.removeItem(TOKEN_KEY); token = null; }
+    saveState();
     $('#sms-note').classList.toggle('hidden', !state.smsVerification);
     $('#sms-note').textContent = state.smsVerification ? "We'll text you a code to confirm your number." : '';
     if (!$('#view-guide').classList.contains('hidden')) return;
     render();
   } catch (err) {
+    if (state?.me) return; // keep showing the last known screen; the next refresh will retry
     $('#loading').classList.remove('hidden');
     $('#loading').textContent = `Couldn't load: ${err.message}`;
   }
 }
 
+// Shows the new answer straight away, then saves it in the background.
+// If saving fails, the screen goes back to what the server has.
+let voteSeq = 0;
+function applyLocalVote(s, choice, guests) {
+  const next = structuredClone(s);
+  const me = next.me;
+  const oldG = me.vote && me.vote !== 'out' ? me.guests || 0 : 0;
+  const newG = choice === 'out' ? 0 : Math.max(0, Math.min(5, guests ?? me.guests ?? 0));
+  if (me.vote) {
+    next.counts[me.vote] -= 1 + oldG;
+    if (me.vote === 'in') next.counts.guestsIn -= oldG;
+    if (next.names?.[me.vote]) next.names[me.vote] = next.names[me.vote].filter((p) => p.name !== me.name);
+  }
+  next.counts[choice] += 1 + newG;
+  if (choice === 'in') next.counts.guestsIn += newG;
+  if (next.names?.[choice]) next.names[choice].push({ name: me.name, guest: me.kind === 'guest', plus: newG });
+  me.vote = choice;
+  me.guests = newG;
+  return next;
+}
+
 async function vote(choice, guests) {
-  for (const b of $$('.vote-btns button')) b.disabled = true;
+  if (!state?.me || state.game.votingClosed) return false;
+  const before = state;
+  const seq = ++voteSeq;
+  state = applyLocalVote(state, choice, guests);
+  render();
+  if (guests === undefined) {
+    const b = $(`.vote-btns button[data-choice=${choice}]`);
+    b.classList.remove('bounce'); void b.offsetWidth; b.classList.add('bounce');
+    if (navigator.vibrate && choice === 'in') navigator.vibrate(15);
+    toast({ in: "You're in! 💪", maybe: 'Marked as maybe', out: 'Marked as out. Next time!' }[choice]);
+  } else {
+    toast(state.me.guests ? `Bringing ${state.me.guests} guest${state.me.guests > 1 ? 's' : ''}` : 'No guests');
+  }
   try {
-    state = await api('/api/vote', { choice, guests });
-    render();
-    if (guests === undefined) toast({ in: "You're in! 💪", maybe: 'Marked as maybe', out: 'Marked as out. Next time!' }[choice]);
-    else toast(state.me.guests ? `Bringing ${state.me.guests} guest${state.me.guests > 1 ? 's' : ''}` : 'No guests');
+    const fresh = await api('/api/vote', { choice, guests });
+    if (seq === voteSeq) { state = fresh; render(); saveState(); }
     return true;
   } catch (err) {
-    toast(err.message);
+    if (seq === voteSeq) {
+      state = before;
+      render();
+      load();
+    }
+    toast(err.message.includes('fetch') ? "Couldn't save your answer. Check your connection and try again." : err.message);
     return false;
-  } finally {
-    for (const b of $$('.vote-btns button')) b.disabled = !!state?.game?.votingClosed;
   }
 }
 
@@ -358,11 +404,42 @@ async function enablePush() {
 }
 
 // Keeps the server's copy of this device's subscription fresh (they can rotate).
+// If notifications are allowed but this copy of the app has no subscription yet
+// (for example, just installed), it subscribes on its own: no tap needed.
 async function syncSubscription() {
-  if (!token || !pushSupported || Notification.permission !== 'granted') return;
-  const sub = await currentSubscription().catch(() => null);
-  if (sub) api('/api/subscribe', { subscription: sub.toJSON() }).catch(() => {});
+  if (!token || !pushSupported) return;
+  if (Notification.permission !== 'granted') { maybeAskForPush(); return; }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub && state?.vapidPublicKey) {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(state.vapidPublicKey) });
+    }
+    if (sub) await api('/api/subscribe', { subscription: sub.toJSON() });
+  } catch (err) { console.error(err); }
+  renderPush();
 }
+
+// Asks once per launch of the installed app, and right after joining in the
+// browser, until notifications are on. "Not now" waits two days.
+const PUSH_ASK_KEY = 'bfc_push_later';
+let pushAskedThisLaunch = false;
+function maybeAskForPush(force = false) {
+  if (pushAskedThisLaunch || !state?.me || !pushSupported || Notification.permission !== 'default') return;
+  if (!force && !isStandalone) return;
+  const later = Number(localStorage.getItem(PUSH_ASK_KEY) || 0);
+  if (!force && Date.now() - later < 2 * 864e5) return;
+  pushAskedThisLaunch = true;
+  $('#push-sheet').classList.remove('hidden');
+}
+$('#ps-on').addEventListener('click', async () => {
+  $('#push-sheet').classList.add('hidden');
+  await enablePush();
+});
+$('#ps-later').addEventListener('click', () => {
+  $('#push-sheet').classList.add('hidden');
+  localStorage.setItem(PUSH_ASK_KEY, String(Date.now()));
+});
 
 function openGuide() {
   show('guide');
@@ -385,14 +462,7 @@ document.addEventListener('click', (e) => {
     const num = (state.payment?.details.match(/\d{10}/) || [state.payment?.details])[0];
     navigator.clipboard?.writeText(num).then(() => toast('Copied ' + num), () => toast(num));
   }
-  else if (t.matches('.vote-btns button')) {
-    vote(t.dataset.choice).then((ok) => {
-      if (!ok) return;
-      const b = $(`.vote-btns button[data-choice=${t.dataset.choice}]`);
-      b.classList.remove('bounce'); void b.offsetWidth; b.classList.add('bounce');
-      if (navigator.vibrate && t.dataset.choice === 'in') navigator.vibrate(15);
-    });
-  }
+  else if (t.matches('.vote-btns button')) vote(t.dataset.choice);
   else if (t.id === 'guests-plus' || t.id === 'guests-minus') {
     vote(state.me.vote, (state.me.guests || 0) + (t.id === 'guests-plus' ? 1 : -1));
   }
@@ -455,7 +525,8 @@ async function joined(res) {
   localStorage.setItem(TOKEN_KEY, token);
   toast(res.returning ? 'Welcome back!' : 'Welcome to Brethren FC! ⚽');
   await load();
-  syncSubscription();
+  await syncSubscription();
+  maybeAskForPush(true);
 }
 
 $('#test-push').addEventListener('click', async () => {
@@ -468,6 +539,7 @@ $('#test-push').addEventListener('click', async () => {
 $('#switch-user').addEventListener('click', () => {
   if (!confirm('Sign out on this device?')) return;
   localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(STATE_KEY);
   token = null;
   currentView = null;
   load();
@@ -492,4 +564,11 @@ setInterval(() => { if (!document.hidden && token && state?.me) load(); }, REFRE
 // ---------- start ----------
 if (isIOS && !isStandalone) $('#ios-install-banner').classList.remove('hidden');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(console.error);
+// Open instantly with the last known screen, then refresh it.
+if (token) {
+  try {
+    const cached = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
+    if (cached?.me) { state = cached; render(); }
+  } catch {}
+}
 load().then(syncSubscription);

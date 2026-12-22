@@ -1,6 +1,6 @@
 // Brethren FC service worker: shows push notifications and keeps a
 // small offline copy of the app shell.
-const CACHE = 'bfc-v4';
+const CACHE = 'bfc-v5';
 const SHELL = ['/', '/index.html', '/app.js', '/style.css', '/icons/icon-192.png', '/icons/logo.png',
   '/fonts/inter-latin-wght-normal.woff2', '/fonts/barlow-condensed-latin-700-normal.woff2', '/fonts/barlow-condensed-latin-800-normal.woff2'];
 
@@ -16,22 +16,27 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network first, so players always see fresh numbers; cache only as fallback.
+// App files: answer from the saved copy straight away (so the installed app
+// opens instantly) and fetch a fresh copy in the background for next time.
+// Live numbers come from /api, which never goes through this cache.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
-  event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res.ok && SHELL.includes(url.pathname)) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-        }
-        return res;
-      })
-      .catch(() => caches.match(req).then((r) => r || caches.match('/')))
-  );
+  const key = req.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/index.html') ? '/' : req;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(key, { ignoreSearch: req.mode === 'navigate' });
+    const fresh = fetch(req).then((res) => {
+      if (res.ok && SHELL.includes(url.pathname)) cache.put(key, res.clone());
+      return res;
+    });
+    if (cached) {
+      event.waitUntil(fresh.catch(() => {}));
+      return cached;
+    }
+    return fresh.catch(() => cache.match('/'));
+  })());
 });
 
 self.addEventListener('push', (event) => {

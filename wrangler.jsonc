@@ -23,5 +23,7 @@
     "TERMII_SENDER_ID": "N-Alert",
     "TERMII_CHANNEL": "dnd"
   },
+  // Run the API close to the database: each request makes several queries.
+  "placement": { "mode": "smart" },
   "observability": { "enabled": true }
 }
