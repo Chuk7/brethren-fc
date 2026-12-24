@@ -79,7 +79,25 @@
 
     <!-- MATCH (home) -->
     <section id="view-home" class="hidden">
-      <div class="hero">
+      <div class="hero has-jersey">
+        <svg class="jersey" viewBox="0 0 200 220" aria-hidden="true">
+          <defs>
+            <linearGradient id="jg" x1="0" x2="1">
+              <stop offset="0" stop-color="#a50d26"/><stop offset=".5" stop-color="#d0112f"/><stop offset="1" stop-color="#a50d26"/>
+            </linearGradient>
+          </defs>
+          <path d="M62 12 Q100 26 138 12 L188 40 L170 86 L150 76 L150 208 Q100 216 50 208 L50 76 L30 86 L12 40 Z" fill="url(#jg)" stroke="#fff" stroke-opacity=".9" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M62 12 Q100 26 138 12 Q100 38 62 12 Z" fill="#fff"/>
+          <path d="M174 76 L189 82 M26 76 L11 82" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+          <path d="M14 46 L174 46" stroke="none"/>
+          <text id="jersey-name" x="100" y="84" text-anchor="middle" fill="#fff">PLAYER</text>
+          <g fill="#fff">
+            <path id="jstar" d="M0 -6 L1.8 -1.9 L6 -1.9 L2.6 0.8 L3.8 5 L0 2.5 L-3.8 5 L-2.6 0.8 L-6 -1.9 L-1.8 -1.9 Z" transform="translate(72 116)"/>
+            <use href="#jstar" transform="translate(14 -6)"/><use href="#jstar" transform="translate(28 -8)"/>
+            <use href="#jstar" transform="translate(42 -6)"/><use href="#jstar" transform="translate(56 0)"/>
+          </g>
+          <text x="100" y="168" text-anchor="middle" fill="#fff" class="jersey-club">BRETHREN FC</text>
+        </svg>
         <div class="eyebrow" id="hello"></div>
         <div class="when" id="game-date"></div>
         <div class="where" id="game-meta"></div>

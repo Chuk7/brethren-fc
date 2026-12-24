@@ -145,6 +145,7 @@ function render() {
 
   // hero
   $('#hello').textContent = `Hi ${first} · Next match`;
+  setJerseyName(first);
   $('#game-date').textContent = prettyDate(g.date);
   const meta = $('#game-meta');
   meta.textContent = [g.kickoffLabel, g.venue].filter(Boolean).join(' · ');
@@ -313,6 +314,20 @@ async function renderPush() {
 function saveState() {
   try {
     if (state?.me) localStorage.setItem(STATE_KEY, JSON.stringify(state)); else localStorage.removeItem(STATE_KEY);
+  } catch {}
+}
+
+// Prints the player's name across the back of the shirt, shrinking long names to fit.
+function setJerseyName(name) {
+  const t = $('#jersey-name');
+  const text = String(name || '').toUpperCase().slice(0, 14);
+  if (t.textContent === text) return;
+  t.textContent = text;
+  t.removeAttribute('textLength');
+  t.removeAttribute('lengthAdjust');
+  t.setAttribute('font-size', text.length > 8 ? String(Math.max(18, 30 - (text.length - 8) * 2)) : '30');
+  try {
+    if (t.getComputedTextLength() > 88) { t.setAttribute('textLength', '88'); t.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
   } catch {}
 }
 
