@@ -63,30 +63,6 @@ function confirmPush({ title, body, people, devices, extra }) {
   });
 }
 
-// Plain "Are you sure?" for actions that aren't notifications.
-function confirmAction({ title, body, warning, ok }) {
-  return new Promise((resolve) => {
-    const box = $('#confirm-modal');
-    const preview = box.querySelector('.push-preview');
-    const okBtn = $('#cm-ok');
-    const oldOk = okBtn.textContent;
-    preview.classList.add('hidden');
-    $('#cm-reach').textContent = `${title}. ${body}`;
-    $('#cm-extra').textContent = warning || '';
-    okBtn.textContent = ok || 'Yes';
-    box.classList.remove('hidden');
-    const done = (v) => {
-      box.classList.add('hidden');
-      preview.classList.remove('hidden');
-      okBtn.textContent = oldOk;
-      okBtn.onclick = $('#cm-cancel').onclick = null;
-      resolve(v);
-    };
-    okBtn.onclick = () => done(true);
-    $('#cm-cancel').onclick = () => done(false);
-  });
-}
-
 // ---------- login ----------
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -365,25 +341,6 @@ async function loadPayments(date = payDate) {
 }
 
 // ---------- history ----------
-let historyGames = [];
-document.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-clear-date]');
-  if (!b) return;
-  const g = historyGames.find((x) => x.date === b.dataset.clearDate);
-  if (!g) return;
-  const ok = await confirmAction({
-    title: `Remove all records for ${prettyDate(g.date)}`,
-    body: `This deletes ${g.voted_in + g.voted_maybe} answers (In and Maybe, guests included), ${g.played} attendance ticks and ${naira(g.collected)} in payments for that day. History, no-show strikes and who owes stop counting it.`,
-    warning: "Use this for test runs or mistakes. It can't be undone.",
-    ok: 'Yes, remove it',
-  });
-  if (!ok) return;
-  try {
-    await api('/api/admin/clear-date', { date: g.date });
-    toast(`Removed ${prettyDate(g.date)}`);
-    loadHistory();
-  } catch (err) { toast(err.message); }
-});
 async function loadHistory() {
   try {
     const r = await api('/api/admin/history');
@@ -393,13 +350,10 @@ async function loadHistory() {
         <td>${p.played}</td><td>${p.no_shows ? `<span class="chip out">${p.no_shows}</span>` : 0}</td><td>${p.voted_in}</td><td>${p.voted_maybe} / ${p.voted_out}</td><td>${p.guests_brought}</td>
         <td>${naira(p.paid_total)}</td><td>${p.last_played ? prettyDate(p.last_played) : '–'}</td>
       </tr>`).join('');
-    const canClear = data.who.role !== 'accountant';
-    historyGames = r.games;
-    $('#h-games').innerHTML = '<tr><th>Game</th><th>Status</th><th>In / Maybe</th><th>Guests</th><th>Played</th><th>No-shows</th><th>Walk-ins</th><th>Collected</th>' + (canClear ? '<th></th>' : '') + '</tr>' +
+    $('#h-games').innerHTML = '<tr><th>Game</th><th>Status</th><th>In / Maybe</th><th>Guests</th><th>Played</th><th>No-shows</th><th>Walk-ins</th><th>Collected</th></tr>' +
       r.games.map((g) => `<tr>
         <td>${prettyDate(g.date)}</td><td>${g.status || 'open'}</td><td>${g.voted_in} / ${g.voted_maybe}</td><td>${g.guests}</td>
         <td>${g.played}</td><td>${g.no_shows}</td><td>${g.walk_ins}</td><td>${naira(g.collected)}</td>
-        ${canClear ? `<td><button class="link" data-clear-date="${esc(g.date)}">Remove</button></td>` : ''}
       </tr>`).join('');
   } catch (err) { toast(err.message); }
 }
