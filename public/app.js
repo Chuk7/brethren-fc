@@ -170,7 +170,7 @@ function render() {
   setCount($('#n-in'), c.in);
   setCount($('#n-maybe'), c.maybe);
   setCount($('#n-out'), c.out);
-  $('#n-in-guests').textContent = c.guestsIn ? `+${c.guestsIn}` : '';
+  $('#n-in-guests').textContent = c.guestsIn ? `· ${c.guestsIn} guest${c.guestsIn === 1 ? '' : 's'}` : '';
   const min = g.minPlayers || 12;
   const min90 = Math.max(g.minPlayers90 || 16, min);
   const target = c.in < min ? min : min90;
@@ -235,7 +235,7 @@ function render() {
   for (const p of s.names?.in || []) rows.push(item(p, 'in'));
   for (const p of s.names?.maybe || []) rows.push(item(p, 'maybe'));
   $('#names').innerHTML = rows.length ? rows.join('') : '<li class="muted">No one yet. Be the first!</li>';
-  const total = c.in + (c.guestsIn || 0);
+  const total = c.in; // already includes guests
   $('#squad-count').textContent = c.in ? `${total} playing${c.maybe ? `, ${c.maybe} maybe` : ''}` : '';
 
   // updates
@@ -320,14 +320,14 @@ function saveState() {
 // Prints the player's name across the back of the shirt, shrinking long names to fit.
 function setJerseyName(name) {
   const t = $('#jersey-name');
-  const text = String(name || '').toUpperCase().slice(0, 14);
-  if (t.textContent === text) return;
-  t.textContent = text;
-  t.removeAttribute('textLength');
-  t.removeAttribute('lengthAdjust');
-  t.setAttribute('font-size', text.length > 8 ? String(Math.max(18, 30 - (text.length - 8) * 2)) : '30');
+  const tp = t.querySelector('textPath');
+  const text = String(name || '').toUpperCase().slice(0, 16);
+  if (tp.textContent === text) return;
+  tp.textContent = text;
+  let size = 34;
+  t.style.fontSize = size + 'px';
   try {
-    if (t.getComputedTextLength() > 88) { t.setAttribute('textLength', '88'); t.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
+    while (size > 14 && t.getComputedTextLength() > 150) { size -= 2; t.style.fontSize = size + 'px'; }
   } catch {}
 }
 

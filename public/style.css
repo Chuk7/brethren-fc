@@ -85,13 +85,13 @@ main { max-width: 560px; margin: 0 auto; padding: 0 16px calc(env(safe-area-inse
 /* The player's own shirt, back view, behind the match details */
 .hero.has-jersey::after { display: none; }
 .hero .jersey {
-  position: absolute; right: -26px; top: 10px; width: 178px; height: auto;
-  opacity: .32; pointer-events: none; transform: rotate(6deg);
+  position: absolute; right: -16px; top: 8px; width: 196px; height: auto;
+  opacity: .4; pointer-events: none; transform: rotate(6deg);
   filter: drop-shadow(0 10px 24px rgba(0,0,0,.45));
 }
-.hero .jersey text { font-family: var(--display); font-weight: 800; letter-spacing: .04em; }
-#jersey-name { font-size: 30px; }
-.jersey-club { font-size: 15px; letter-spacing: .12em; opacity: .85; }
+.hero .jersey text { font-family: var(--display); font-weight: 800; fill: #fff; }
+#jersey-name { font-size: 34px; letter-spacing: .06em; }
+.jersey-club { font-size: 10px; letter-spacing: .2em; fill-opacity: .8; }
 .hero > :not(.jersey) { position: relative; }
 @media (prefers-reduced-motion: no-preference) {
   .hero .jersey { animation: jersey-in .7s cubic-bezier(.2,.8,.2,1) both; }
