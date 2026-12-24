@@ -10,7 +10,7 @@ const PUSH_BATCH = 40; // free plan allows 50 outgoing requests per invocation
 const PIN_MAX_FAILS = 8;
 const PIN_WINDOW_MS = 15 * 60 * 1000;
 const CHOICES = ['in', 'maybe', 'out'];
-const MAX_GUESTS = 5;
+const MAX_GUESTS = 10;
 
 const SCHEMA = [
   // Length of the pitch booking for a confirmed match, in minutes.
@@ -1071,6 +1071,23 @@ async function apiAdminWalkin(request, env) {
 }
 
 // Attendance history, admin side only. Per player and per game.
+// Removes everything recorded for one Sunday (answers, attendance, payments,
+// the game itself), for test runs or mistakes. History, strikes and who owes
+// are all worked out from these rows, so they stop counting it straight away.
+async function apiAdminClearDate(request, env) {
+  const who = await requireAdmin(request, env, ['owner', 'admin']);
+  const { date } = await readJson(request);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new HttpError(400, 'Pick a game date.');
+  if (date > nextGameDate()) throw new HttpError(400, 'That game has not happened yet.');
+  const count = (t, col = 'game_date') => env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE ${col} = ?`).bind(date);
+  const [v, a, p] = await env.DB.batch([count('votes'), count('attendance'), count('payments')]);
+  await env.DB.batch(['votes', 'attendance', 'payments'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE game_date = ?`).bind(date))
+    .concat(['games', 'game_sessions'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE date = ?`).bind(date))));
+  const detail = `${date}: ${v.results[0].n} answers, ${a.results[0].n} attendance, ${p.results[0].n} payments`;
+  await audit(env, who, 'Removed a game\'s records', detail);
+  return json({ ok: true, removed: { votes: v.results[0].n, attendance: a.results[0].n, payments: p.results[0].n } });
+}
+
 async function apiAdminHistory(request, env) {
   await requireAdmin(request, env, ['owner', 'admin', 'accountant']);
   const { results: players } = await env.DB.prepare(
@@ -1361,6 +1378,7 @@ const ROUTES = {
   'POST /api/admin/pay': apiAdminPay,
   'POST /api/admin/attend': apiAdminAttend,
   'POST /api/admin/walkin': apiAdminWalkin,
+  'POST /api/admin/clear-date': apiAdminClearDate,
   'GET /api/admin/history': apiAdminHistory,
   'POST /api/admin/admins': apiAdminAdmins,
   'GET /api/admin/dashboard': apiAdminDashboard,

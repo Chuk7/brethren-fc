@@ -210,7 +210,7 @@ function render() {
   $('#guests-row').classList.toggle('hidden', !['in', 'maybe'].includes(s.me.vote));
   $('#guests-n').textContent = s.me.guests || 0;
   $('#guests-minus').disabled = closed || !s.me.guests;
-  $('#guests-plus').disabled = closed || (s.me.guests || 0) >= 5;
+  $('#guests-plus').disabled = closed || (s.me.guests || 0) >= 10;
 
   // payment
   const pay = s.payment;
@@ -342,7 +342,7 @@ function applyLocalVote(s, choice, guests) {
   const next = structuredClone(s);
   const me = next.me;
   const oldG = me.vote && me.vote !== 'out' ? me.guests || 0 : 0;
-  const newG = choice === 'out' ? 0 : Math.max(0, Math.min(5, guests ?? me.guests ?? 0));
+  const newG = choice === 'out' ? 0 : Math.max(0, Math.min(10, guests ?? me.guests ?? 0));
   if (me.vote) {
     next.counts[me.vote] -= 1 + oldG;
     if (me.vote === 'in') next.counts.guestsIn -= oldG;

@@ -10,7 +10,7 @@ Runs free on Cloudflare: one Worker serves the pages and API, a D1 database stor
 - Join with name and phone number, as a club member or guest. The device is remembered, so voting afterwards is one tap.
 - Optional SMS code check of the phone number, switched on by adding an SMS account (see below).
 - Step-by-step guide for adding the app to the home screen and turning on notifications, for iPhone (iOS 16.4+) and Android.
-- Next game, live headcount (refreshes every 20 seconds), In / Maybe / Out buttons, and a "Bringing guests?" counter (0 to 5 unnamed plus-ones, counted in the headcount and fees).
+- Next game, live headcount (refreshes every 20 seconds), In / Maybe / Out buttons, and a "Bringing guests?" counter (0 to 10 unnamed plus-ones, counted in the headcount and fees).
 - When the game is confirmed: the match fee, the club account to pay into, and directions to the pitch.
 - Latest announcements, a "send me a test notification" button, and Instagram / X links.
 
